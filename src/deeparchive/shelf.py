@@ -50,7 +50,7 @@ def open_item(v, ident, *, dry=False, launcher=None):
     if v.scalar("SELECT 1 FROM asset WHERE id=?", (ident,)):
         docs = [ident]
     else:
-        row = Library(v).items.get(ident)
+        row = Library(v).lookup(ident)
         if not row:
             raise ConfigurationError("资料 ID 不存在")
         files = [

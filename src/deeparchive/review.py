@@ -4,7 +4,7 @@ import getpass
 import re
 from urllib.parse import urlsplit
 
-from .catalog import EDITION_KEYS, edition_id, listed_publication, metadata
+from .catalog import EDITION_KEYS, canonical_target, edition_id, listed_publication, metadata
 from .sources import policy_for
 from .storage import ConfigurationError, dump, now, parse, uid
 from .verify import conflicting_edition, isbn_valid, norm
@@ -404,6 +404,10 @@ def decide(v, rid, action, reason, *, target=None, operator=None, source=None, c
     if not reason.strip():
         raise ConfigurationError("请填写决定理由")
     item = show(v, rid)
+    if item["state"] == "superseded":
+        raise ConfigurationError("该复核记录已由后续证据取代，请使用当前待办")
+    if target:
+        target = canonical_target(v, target)
     if action not in {"confirm", "reject", "reassign", "defer", "source"}:
         raise ConfigurationError("不支持此操作")
     previous = _state(v, rid)

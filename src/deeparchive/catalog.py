@@ -3,6 +3,7 @@
 import csv
 import functools
 import re
+from collections import Counter
 from dataclasses import replace
 
 from .sources import classify
@@ -406,6 +407,7 @@ def create_target(v, data, kind, scope, *, total=1, pending=None):
         )
         v.event("target.created", target, kind_name=kind, edition=edition)
     else:
+        target = canonical_target(v, target)
         v.sql("UPDATE target SET total=max(?,total) WHERE id=?", (total, target))
     return target
 
@@ -430,6 +432,71 @@ def relate(v, src, dst, kind, basis, state="confirmed"):
         v.sql("UPDATE target SET companion='known' WHERE id=?", (src,))
     v.event("relation.created", src, related=dst, relation=kind, state=state)
     return ident
+
+
+def canonical_target(v, tid):
+    return (
+        v.scalar("SELECT dst FROM relation WHERE src=? AND kind='alias' AND state='confirmed'", (tid,))
+        or tid
+    )
+
+
+def reconcile_modules(v):
+    """Redirect the legacy truncated elective field only when an exact twin exists."""
+    fields = [k for k in (*EDITION_KEYS, "extra") if k != "module"]
+    same = " AND ".join(f"a.{k} IS b.{k}" for k in fields)
+    rows = v.all(f"""
+        SELECT t.id old, u.id canonical, a.volume, a.module FROM edition a
+        JOIN edition b ON b.module=a.volume AND {same}
+        JOIN target t ON t.edition_id=a.id
+        JOIN target u ON u.edition_id=b.id AND t.kind=u.kind AND t.scope=u.scope
+        WHERE a.volume GLOB '选修[0-9]*-[0-9]*' AND a.module=substr(a.volume,1,instr(a.volume,'-')-1)
+          AND a.isbn IS NULL AND a.course='选修' AND a.stage='普通高中'
+          AND t.total=u.total AND t.companion=u.companion AND t.pending IS NULL AND u.pending IS NULL
+          AND EXISTS(SELECT 1 FROM target_evidence WHERE target_id=t.id)
+          AND EXISTS(SELECT 1 FROM target_evidence WHERE target_id=u.id)
+          AND NOT EXISTS(SELECT 1 FROM target_evidence x JOIN target_evidence y ON x.term=y.term
+              WHERE x.target_id=t.id AND y.target_id=u.id)
+          AND NOT EXISTS(SELECT 1 FROM relation WHERE src=t.id OR dst=t.id
+              OR (src=u.id AND kind='alias'))
+          AND NOT EXISTS(SELECT 1 FROM review r WHERE r.target_id=t.id AND
+              (r.category!='identity' OR r.state!='open' OR NOT EXISTS(
+                SELECT 1 FROM review p WHERE p.target_id=u.id AND p.candidate_id=r.candidate_id
+                AND p.hash IS r.hash AND p.reason=r.reason AND p.category=r.category
+                AND p.state=r.state AND p.severity=r.severity AND p.evidence=r.evidence)))
+          AND NOT EXISTS(SELECT 1 FROM asset_link l WHERE l.target_id=t.id AND
+              (l.manual OR l.match!='candidate' OR NOT EXISTS(
+                SELECT 1 FROM asset_link p WHERE p.target_id=u.id AND p.candidate_id=l.candidate_id
+                AND p.hash IS l.hash AND p.role=l.role AND p.version=l.version AND p.part=l.part
+                AND p.total=l.total AND p.original=l.original AND p.basis=l.basis AND p.match=l.match)))
+    """)
+    multiplicity = Counter(r["old"] for r in rows)
+    changes = 0
+    for pair in rows:
+        old, current = pair["old"], pair["canonical"]
+        if multiplicity[old] != 1 or not re.fullmatch(r"选修[0-9]+-[0-9]+", pair["volume"]):
+            continue
+        jobs = v.all("SELECT id,source_id,kind,term,state FROM job WHERE ref=?", (old,))
+        if any(j["state"] == "running" or j["kind"] not in ("resolve", "companion") for j in jobs):
+            continue
+        keys = {j["id"]: key(j["kind"], j["term"], current, j["source_id"]) for j in jobs}
+        if any(v.scalar("SELECT 1 FROM job WHERE key=?", (k,)) for k in keys.values()):
+            continue
+        # Keep the prior ID, link and review records inspectable. Only identical
+        # automatic suggestions can be superseded. The source rows do not change.
+        basis = f"旧模块字段{pair['module']}被截短，册次为{pair['volume']}，其余书目与编写单位字段一致。"
+        with v.db:
+            relate(v, old, current, "alias", basis)
+            v.sql("UPDATE target_evidence SET target_id=? WHERE target_id=?", (current, old))
+            for jid, k in keys.items():
+                v.update("job", jid, ref=current, key=k)
+            v.sql(
+                "UPDATE review SET state='superseded',updated=? WHERE target_id=? AND state='open'",
+                (now(), old),
+            )
+            v.event("target.redirected", old, canonical=current, jobs=list(keys), reason=basis)
+        changes += 1
+    return changes
 
 
 def catalog_id(v, snapshot, term, kind, scope):

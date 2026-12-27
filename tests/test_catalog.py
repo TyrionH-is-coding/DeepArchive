@@ -11,6 +11,60 @@ from deeparchive.sources import candidate
 from deeparchive.storage import parse
 
 
+def test_A04_truncated_legacy_module_redirects_once_without_changing_original_rows(v):
+    def publication(number, module, term, variant="普通", author="林示例"):
+        row = title_row(
+            1,
+            title="示例高中教材·数学·选修3-10",
+            isbn=None,
+            stage="普通高中",
+            course="选修",
+            volume="选修3-10",
+            module=module,
+            author=author,
+            variant=variant,
+        )
+        return fake_catalog(v, [row], term=term, name="示例目录" + str(number))["S1"]
+
+    full = publication(1, "选修3-10", "2020-autumn")
+    old = publication(2, "选修3", "2021-autumn")
+    other = publication(3, "选修3", "2021-autumn", author="示例乙")
+    large = publication(4, "选修3", "2021-autumn", variant="大字版")
+    assert len({full, old, other, large}) == 4
+    before = v.all("select * from catalog_row order by id")
+    refs = v.all("select row_id,term,code,counted from target_evidence order by row_id")
+    job = v.enqueue("resolve", "2021-autumn", old)
+    assert catalog.reconcile_modules(v) == 1
+    assert catalog.reconcile_modules(v) == 0
+    assert v.enqueue("resolve", "2021-autumn", full) == job
+    assert before == v.all("select * from catalog_row order by id")
+    assert refs == v.all("select row_id,term,code,counted from target_evidence order by row_id")
+    lib = query.Library(v)
+    assert old not in lib.items and lib.lookup(old) is lib.lookup(full)
+    assert len(lib.lookup(old)["evidence"]) == 2 and lib.lookup(old)["module"] == "选修3-10"
+    assert catalog.canonical_target(v, old) == full and large in lib.items and other in lib.items
+    assert not v.all("pragma foreign_key_check")
+
+
+def test_A08_no_module_reconciliation_when_independent_review_is_open(v):
+    refs = []
+    for i, module in enumerate(("选修4", "选修4-8")):
+        row = title_row(
+            1,
+            title="示例高中选修",
+            stage="普通高中",
+            volume="选修4-8",
+            course="选修",
+            module=module,
+            isbn=None,
+        )
+        refs.append(fake_catalog(v, [row], term=f"202{i}-autumn", name=str(i))["S1"])
+    rid = v.issue("identity", "书目替换年份仍待核实", target=refs[0])
+    assert not catalog.reconcile_modules(v)
+    assert set(refs) <= query.Library(v).items.keys()
+    assert review.show(v, rid)["state"] == "open"
+
+
 def test_A02_replay_demo_pair_and_history(v):
     for _i in range(2):
         ids, c = fixture(v)

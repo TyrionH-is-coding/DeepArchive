@@ -613,6 +613,50 @@ def test_long_leaders_and_incomplete_exercise_contents(v):
     )
 
 
+def test_A05_folio_discrepancy_can_fit_inside_total_pdf_pages(v):
+    path = pdf(v.file("cache/含前置页.pdf"), "模拟课文", pages=16)
+    cid, sha, _ = add_doc(v, path, "SYN", "模拟课文", "student")
+    ev = storage.parse(v.scalar("SELECT evidence FROM asset WHERE hash=?", (sha,)))
+    ev["sample"].update(
+        {
+            "2": "目 录\n第一章　　1\n附 录　练习资料……14  星野出版社",
+            "14": "第六章11 星野出版社",
+            "15": "正文12 星野出版社",
+            "16": "术语\n附录13 星野出版社",
+        }
+    )
+    assert not verify.toc_warnings(ev)
+    assert verify.printed_conflict(ev) == {
+        "section": "附录",
+        "page": 2,
+        "observed": 13,
+        "expected": 14,
+        "last_page": 16,
+    }
+    assert not verify.printed_conflict({**ev, "landscape_pages": 16})
+    for page, text in [("15", "正文1"), ("2", "目录\n附录……13"), ("2", "附录……14"), ("16", "第7章13")]:
+        assert not verify.printed_conflict({**ev, "sample": {**ev["sample"], page: text}})
+    verify.apply_analysis(v, sha, ev, TERM)
+    verify.apply_analysis(v, sha, ev, TERM)
+    assert v.scalar("select count(*) from review where category='pages' and hash=?", (sha,)) == 1
+    assert v.scalar("select role from candidate where id=?", (cid,)) == "full"
+    assert v.scalar("select technical from asset where hash=?", (sha,)) == "passed"
+    assert v.scalar("select blocking from asset where hash=?", (sha,)) == 1
+
+
+def test_A14_publisher_excerpt_with_matching_isbn_never_counts_as_full(v):
+    tid = fake_catalog(v, [title_row(1)])["S1"]
+    path = pdf(v.file("cache/试读本.pdf"), "学生数学甲", isbn=fake_isbn(1))
+    _, sha, _ = add_doc(v, path, "DEMO", "学生数学甲", "student", role="excerpt")
+    review.match_asset(v, sha)
+    lib = query.Library(v)
+    item = lib.items[tid]
+    assert not item["original_pdf"] and not item["verified_pdf"]
+    stored = lib.items[lib.objects[sha]["id"]]
+    assert stored["has_pdf"] and not stored["original_pdf"] and not stored["verified_pdf"]
+    assert stored["files"][0]["role"] == "excerpt"
+
+
 def test_compressed_automatic_index_legacy_reader_and_tampering(v, tmp_path):
     fixture(v, True)
     before = v.scalar("select count(*) from decision")

@@ -436,8 +436,54 @@ def toc_warnings(ev):
     return result
 
 
+def printed_conflict(ev):
+    """Compare a named final section with the *printed* folio sequence.
+
+    Front matter can make a missing or misnumbered end section fit within the
+    PDF page count. Require three consecutive folios and an explicit contents
+    label. A discrepancy alone does not prove that the document is an excerpt.
+    """
+    count = ev["pages"]
+    if count < 8 or ev.get("landscape_pages", 0) > count * 0.8:
+        return None
+    sample = ev.get("sample", {})
+    folios = []
+    for n in range(count - 2, count + 1):
+        lines = sample.get(str(n), "").rstrip().splitlines()
+        footer = norm(lines[-1]) if lines else ""
+        match = re.fullmatch(
+            r"([^\n]{0,48}?)(?<!\d)([1-9]\d{0,2})(?:[\u4e00-\u9fff]{1,24}出版社)?", footer
+        )
+        if not match:
+            return None
+        folios.append(int(match[2]))
+    last = folios[-1]
+    if folios != [last - 2, last - 1, last] or not 0 <= count - last <= 32:
+        return None
+    label = match[1]
+    if label not in ("附录", "索引", "后记", "参考文献", "术语表", "词汇表", "参考答案"):
+        return None
+    through = 0
+    for n in range(1, min(12, count - 2)):
+        raw = unicodedata.normalize("NFKC", sample.get(str(n), ""))
+        if re.search(r"目\s*录", raw[:150]):
+            through = n + 3
+        if n > through:
+            continue
+        for line in raw.splitlines():
+            if not norm(line).startswith(label):
+                continue
+            ref = re.search(
+                r"[ .…·]{2}([1-9]\d{0,2})\s*(?:[\u4e00-\u9fff]{1,24}出版社)?$", line.rstrip()
+            )
+            if ref and int(ref[1]) > last:
+                return dict(section=label, page=n, expected=int(ref[1]), observed=last, last_page=count)
+    return None
+
+
 def apply_analysis(v, sha, ev, term):
     asset = v.one("SELECT * FROM asset WHERE hash=?", (sha,))
+    structural_issue = ev["blocking"] and not (ev.get("printed_conflict") or ev.get("toc_warnings"))
     if v.scalar(
         """SELECT 1 FROM acquisition a JOIN candidate c ON c.id=a.candidate_id WHERE a.hash=? AND
            ((c.kind IN ('teacher','student') AND c.role IN ('full','excerpt')) OR
@@ -477,6 +523,20 @@ def apply_analysis(v, sha, ev, term):
                    OR (role='companion' AND candidate_id IN (SELECT id FROM candidate WHERE kind IN ('exercise','atlas'))))""",
                 (sha,),
             )
+        elif gap := printed_conflict(ev):
+            ev["printed_conflict"] = gap
+            ev["blocking"] = True
+            ev["completeness"] = "目录与末页印刷页码不符，待核排版或缺页"
+            v.issue(
+                "pages",
+                ev["completeness"],
+                sha=sha,
+                severity=1,
+                expected={gap["section"]: gap["expected"]},
+                observed=gap["observed"],
+                pages=[gap["page"], gap["last_page"]],
+                suggestion="对照同版目录和末页，确认是否有后续分卷、排版错误或缺页",
+            )
     v.sql(
         "UPDATE asset SET evidence=?,blocking=?,checked=? WHERE hash=?",
         (dump(ev), int(ev["blocking"]), now(), sha),
@@ -491,7 +551,7 @@ def apply_analysis(v, sha, ev, term):
         evidence=dump({k: val for k, val in ev.items() if k not in ("sample", "grids")}),
         run_id=v.run_id,
     )
-    if ev["blocking"] and not ev.get("toc_warnings"):
+    if structural_issue:
         v.issue(
             "pages",
             "页面尺寸、重复或空白异常，核实缺页",

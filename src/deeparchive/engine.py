@@ -357,6 +357,7 @@ def pipeline(
             stats["recovered"] = archive.recover(v)
             archive.reconcile_restrictions(v)
             sources.reconcile_scope(v)
+            stats["module_redirects"] = catalog.reconcile_modules(v)
             stats["inbox"] = ingest(v, v.file("inbox"), term)
             if op == "run" and (offline or v.meta("last_scan", "") < now(days=-30)):
                 stats["scan"] = verify.verify_all(v)

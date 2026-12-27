@@ -349,7 +349,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(pieces) > 5 or len(pieces) == 5 and pieces[4] != "relations":
                 return self.fail(404, "资料不存在")
             ident = _uuid(pieces[3])
-            row = self.server.library(v).items.get(ident)
+            row = self.server.library(v).lookup(ident)
             if not row:
                 return self.fail(404, "资料不存在")
             if len(pieces) == 5:

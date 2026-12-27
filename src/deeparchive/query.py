@@ -255,10 +255,16 @@ class Library:
 
     def _load(self):
         v = self.v
+        self.aliases = {
+            r["src"]: r["dst"]
+            for r in v.all("SELECT src,dst FROM relation WHERE kind='alias' AND state='confirmed'")
+        }
         for raw in v.sql(
             "SELECT t.*,e.* FROM target t JOIN edition e ON t.edition_id=e.id ORDER BY t.id"
         ):
             r = dict(raw)
+            if r["id"] in self.aliases:
+                continue
             r.pop("fingerprint")
             r.pop("extra")
             self.items[r["id"]] = {**_stub(r["id"], r["title"], r["kind"], r["scope"], r), **r}
@@ -269,6 +275,8 @@ class Library:
         for f in v.all("""SELECT l.*,c.source_id,c.title name,c.page,c.url,c.state,c.error,c.next_check,c.access permission
                 FROM asset_link l JOIN candidate c ON c.id=l.candidate_id WHERE c.role!='excluded' ORDER BY l.id"""):
             tid = f.pop("target_id")
+            if tid in self.aliases:
+                continue
             sha = f["hash"]
             if sha and f["match"] != "rejected":
                 linked.add((f["candidate_id"], sha))
@@ -327,6 +335,8 @@ class Library:
         for it in self.items.values():
             progress(it)
         for rel in v.all("SELECT * FROM relation ORDER BY id"):
+            if rel["kind"] == "alias":
+                continue
             for a, b in (("src", "dst"), ("dst", "src")):
                 other = self.items[rel[b]]
                 self.items[rel[a]]["relations"].append(
@@ -363,6 +373,9 @@ class Library:
             )
             if it["kind"] == "student" and it["paired"]:
                 it["companion"] = "paired"
+
+    def lookup(self, ident):
+        return self.items.get(self.aliases.get(ident, ident))
 
     def select(self, **filters):
         check_filters(filters)
