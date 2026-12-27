@@ -220,3 +220,8 @@ def test_school_parallel_paragraphs_keep_vertical_grade_and_flag_misalignment(tm
         "exercise",
         "supplement",
     )
+
+
+def test_modules_keep_hyphenated_numbers_distinct():
+    assert catalog.metadata({"title_raw": "高中数学 选修1-1"})["module"] == "选修1-1"
+    assert catalog.metadata({"title_raw": "高中数学 选修1-2"})["module"] == "选修1-2"

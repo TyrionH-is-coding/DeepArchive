@@ -200,7 +200,7 @@ def collect(work):
             failed_tests=failed,
             test_count=len(names),
             clean_install="A01" in cases,
-            offline_report=any(name.startswith("test_A20_edge_") for name in names),
+            offline_report=any(name.startswith("test_A20_offline_") for name in names),
             scripts="A12" in cases,
             api=any(name.startswith("test_A20_reader_") for name in names),
         )

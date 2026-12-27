@@ -334,7 +334,13 @@ def unpack(v, sha, cid, depth=0):
                 if count != item.file_size:
                     raise ValueError("解包长度不符")
                 title = member.stem
-                kind = classify(title, "catalog" if c["kind"] == "catalog" else "other")
+                policy = policy_for(v, c["source_id"])
+                fallback = "catalog" if c["kind"] == "catalog" else "other"
+                if policy["adapter"] == "science_books" and member.suffix.lower() == ".pdf":
+                    fallback = parse(c["detail"]).get("publication_kind", fallback)
+                    if fallback in {"student", "teacher"} and "年级" not in title:
+                        title = c["title"] + " · " + title
+                kind = classify(title, fallback)
                 url = f"archive:{sha}/{index}/{name}"
                 child = candidate(
                     v,

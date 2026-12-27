@@ -286,6 +286,42 @@ def snapshot(v, p, url, r, title="", info=None):
     return sid, True
 
 
+def _teaching_sets(soup):
+    """按下载页的栏目和学段保留同名教材的上下文。"""
+    category = group = ""
+    context = {}
+    for paragraph in soup.select(".article-mails p"):
+        anchors = paragraph.select("a[href]")
+        label = re.sub(r"\s+", "", plain(paragraph)).rstrip("：:")
+        if not anchors:
+            if re.match(r"^[一二三四五六七八九十]+、", label):
+                category, group = label, ""
+            elif re.search(r"小学|初中|高中", label) and len(label) <= 28:
+                group = label
+            continue
+        for a in anchors:
+            if not category or not group:
+                continue
+            name = re.sub(r"\.pdf$", "", plain(a), flags=re.I).strip()
+            if not name or not re.search(
+                r"语文|地理|数学|英语|物理|化学|生物|历史|道德与法治|科学", name
+            ):
+                continue
+            if "电子教材" in category:
+                kind = classify(name)
+            elif "配套资源" in category:
+                if re.search(r"教师|教参|教学用书|教学手册", name):
+                    kind = "teacher"
+                elif re.search(r"学法|练习|训练|深度学习", name):
+                    kind = "exercise"
+                else:
+                    kind = classify(name, "other")
+            else:
+                continue
+            context[id(a)] = (name, kind, category, group)
+    return context
+
+
 def extract(p, url, body):
     soup = soup_of(body)
     title = plain(soup.title) or plain(soup.find("h1"))
@@ -365,6 +401,11 @@ def extract(p, url, body):
         if not info["links"]:
             raise PermissionError("未见明确公开下载操作，保留阅读入口")
         return info
+    teaching = {}
+    if p["adapter"] == "teaching_sets":
+        if p["title"] not in re.sub(r"\s+", "", title) or p["agency"] not in text:
+            raise ValueError("出版社或教材下载区标题变化")
+        teaching = _teaching_sets(soup)
     seen = set()
     for a in soup.select("a[href]"):
         href = a["href"].strip()
@@ -431,7 +472,23 @@ def extract(p, url, body):
         if label in {"", "下载", "点击下载"}:
             label = name.rsplit(".", 1)[0]
         detail = {"filename": name, "anchor": label}
-        if p["adapter"] == "sflep":
+        if p["adapter"] == "teaching_sets":
+            if extension != "pdf" or id(a) not in teaching:
+                continue
+            label, kind, category, group = teaching[id(a)]
+            detail.update(section=category, group=group, anchor=label, download_title=a.get("title"))
+        elif p["adapter"] == "science_books":
+            if p["agency"] not in title or p["title"] not in re.sub(r"\s+", "", text):
+                raise ValueError("出版单位或栏目变化")
+            if extension not in ("pdf", "zip", "rar") or not re.search("科学.*年级", name):
+                continue
+            detail.update(section=p["title"], anchor=plain(a))
+            label = name.rsplit(".", 1)[0]
+            kind = classify(label)
+            if extension != "pdf":
+                detail["publication_kind"] = kind
+                kind = "bundle"
+        elif p["adapter"] == "sflep":
             group = plain(a.find_previous("h3"))
             if "义务教育教科书" not in group or not re.search("学生用书|一课一练|教师用书", label):
                 continue
@@ -584,7 +641,9 @@ def save_page(v, p, url, r, term, parent=None, depth=0):
                     priority=5,
                     parent=parent,
                 )
-    if p["adapter"] in {"moe", "ecnu", "lesson"} and (not urls or len(urls) < len(prev_urls) * 0.8):
+    if p["adapter"] in {"moe", "ecnu", "lesson", "teaching_sets", "science_books"} and (
+        not urls or len(urls) < len(prev_urls) * 0.8
+    ):
         v.issue(
             "index",
             "附件数骤减，保留旧索引",

@@ -203,6 +203,16 @@ def match_asset(v, sha):
                 data["title_raw"] = re.sub(r"\s*电子版教材免费下载\s*$", "", title).strip()
             data["publisher"] = policy["agency"]
             detail = parse(c["detail"])
+            if policy["adapter"] == "teaching_sets":
+                group = detail.get("group", "")
+                data["stage"] = next((x for x in ("小学", "初中", "高中") if x in group), None)
+                if data["stage"] == "高中":
+                    data["stage"] = "普通高中"
+                # 下载标题中的“七下”和“三下”不能当作印次或版本年份。
+                if m := re.search(r"([一二三四五六七八九])([上下])(?:册|正文|$)", title):
+                    data.update(grade=m[1] + "年级", volume=m[2] + "册")
+                if "英语" in title:
+                    data["publisher"] = None
             if policy["adapter"] == "sste":
                 data["series"] = detail.get("version_label")
                 data["subject"] = re.sub(r"教师(?:教学)?用书", "", detail.get("section", "")) or None
@@ -222,6 +232,7 @@ def match_asset(v, sha):
                 whole
                 and subject
                 and (subject in text or subject.replace("与", "") in text)
+                and data.get("publisher")
                 and norm(data["publisher"]) in text
                 and data.get("edition")
                 and data.get("isbn")
@@ -235,6 +246,10 @@ def match_asset(v, sha):
                 good = good and bool(re.search("练习|一课一练|实验册|图册", text))
             confirmed = good
             basis = ["出版社下载栏目 " + str(detail.get("section", "")), "封面、版权页、目录及封底抽检"]
+            if policy["adapter"] == "teaching_sets":
+                basis.append("所属栏目 " + detail.get("group", ""))
+                if "新" in detail.get("group", "") or "旧" in detail.get("group", ""):
+                    good = confirmed = False
             if data.get("isbn"):
                 basis.append("书内 ISBN 校验通过 " + data["isbn"])
             if data.get("edition"):

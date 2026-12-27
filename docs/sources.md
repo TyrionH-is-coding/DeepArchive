@@ -88,7 +88,7 @@ allow = ["press.example/books/"]
 days = 7
 ```
 
-在 `src/deeparchive/sources.py` 的 `extract` 中，保留 URL 与文件类型检查。在创建 `detail` 之后插入以下分支，并将原有的首个 `if p["adapter"] == "sflep"` 改为 `elif`。此处不直接写库或发请求。
+在 `src/deeparchive/sources.py` 的 `extract` 中，保留 URL 与文件类型检查。在创建 `detail` 之后插入以下分支，并将原有的首个 `if p["adapter"] == "teaching_sets"` 改为 `elif`。此处不直接写库或发请求。
 
 ```python
 if p["adapter"] == "learning":

@@ -205,7 +205,7 @@ def test_A20_reader_contract_admin_queue_and_byte_guard(home, tmp_path):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows Edge 实机")
-def test_A20_edge_offline_static_shelf_and_live_review(home):
+def test_A20_offline_static_shelf_and_live_review(home):
     from playwright.sync_api import expect, sync_playwright
 
     with Vault(home) as v:
@@ -215,7 +215,7 @@ def test_A20_edge_offline_static_shelf_and_live_review(home):
     errors = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(
-            channel="msedge",
+            channel=None if os.environ.get("DEEPARCHIVE_TEST_BROWSER") == "chromium" else "msedge",
             headless=True,
             args=[
                 "--disable-background-networking",

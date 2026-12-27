@@ -395,3 +395,48 @@ def test_official_chapters_are_never_a_whole_book(v):
     assert not library.totals()["student"]
     v.sql("UPDATE asset SET technical='failed' WHERE hash=(SELECT hash FROM acquisition WHERE part=1)")
     assert query.Library(v).items[row["id"]]["sections"][0]["missing"] == [1]
+
+
+def test_teaching_sets_use_visible_caption_and_group_not_random_object_id():
+    url = "https://press.example/read/"
+    p = dict(
+        adapter="teaching_sets",
+        title="课堂电子教材",
+        agency="示例社",
+        allow=["press.example/read/", "files.example/open/"],
+    )
+    body = """<meta charset="utf-8"><title>课堂电子教材</title><div class="article-mails">
+    <p>示例社</p><p>一、各年级电子教材</p><p>初中 数学新版：</p>
+    <p><a title="name.pdf" href="https://files.example/open/token.pdf">初中数学七年级下.pdf</a></p>
+    <p><a href="https://files.example/open/token.pdf">重复数学.pdf</a></p>
+    <p><a href="https://files.example/private/hidden.pdf">小学英语.pdf</a></p>
+    <p>二、各年级配套资源</p><p>初中数学：</p>
+    <p><a href="a.pdf">数学教学用书 七下.pdf</a></p>
+    <p><a href="b.pdf">数学学生训练手册.pdf</a></p>
+    <p>三、其他活动</p><p><a href="c.pdf">无关数学会议.pdf</a></p></div>"""
+    links = sources.extract(p, url, body.encode())["links"]
+    assert [(a["kind"], a["role"]) for a in links] == [
+        ("student", "full"),
+        ("teacher", "full"),
+        ("exercise", "companion"),
+    ]
+    assert links[0]["title"] == "初中数学七年级下" and links[0]["detail"]["group"] == "初中数学新版"
+    assert links[1]["url"] == url + "a.pdf"
+    with pytest.raises(ValueError, match="标题变化"):
+        sources.extract(p, url, body.replace("示例社", "无关机构").encode())
+
+
+def test_science_resource_labels_and_package_identity():
+    url = "https://press.example/teaching/"
+    policy = dict(
+        adapter="science_books", agency="示例社", title="科学教材", allow=["press.example/teaching/"]
+    )
+    doc = """<meta charset="utf-8"><title>示例社</title>科学教材
+    <a href="科学四年级上册.pdf">官网</a>
+    <a href="科学学生活动手册二年级上册.pdf">官网</a>
+    <a href="科学四年级上册教参.zip">压缩下载</a>
+    <a href="科学会议.pdf">无关附件</a>"""
+    links = sources.extract(policy, url, doc.encode())["links"]
+    assert [a["kind"] for a in links] == ["student", "exercise", "bundle"]
+    assert links[2]["detail"]["publication_kind"] == "teacher"
+    assert links[0]["title"] == "科学四年级上册"

@@ -868,7 +868,7 @@ level = "national"
 region = "全国"
 term = "2023-autumn"
 url = "https://www.moe.gov.cn/srcsite/A26/s8001/202305/t20230506_1058493.html"
-extra = []
+extra = ["https://hudong.moe.gov.cn/srcsite/A26/s8001/202305/t20230506_1058493.html"]
 adapter = "history"
 title = "教育部办公厅关于印发2023年中小学教学用书目录的通知"
 access = "direct_file"
@@ -890,6 +890,127 @@ adapter = "history"
 title = "教育部办公厅关于印发2021年中小学教学用书目录的通知"
 access = "direct_file"
 allow = ["www.moe.gov.cn/srcsite/A26/s8001/202104/","hudong.moe.gov.cn/srcsite/A26/s8001/202104/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "HN-SET"
+agency = "湖南教育出版社"
+level = "publisher"
+region = "湖南"
+term = "historical"
+url = "https://news.bakclass.com/news/newsArticle?newsId=1772"
+extra = []
+adapter = "teaching_sets"
+title = "湘教版电子教材"
+access = "direct_file"
+allow = ["news.bakclass.com/news/newsArticle","bkw-legacy-1253158545.cos.ap-guangzhou.myqcloud.com/cms/news/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+book_index = true
+
+[[source]]
+id = "HN-SCI"
+agency = "湖南科学技术出版社"
+level = "publisher"
+region = "湖南"
+term = "historical"
+url = "http://www.hnstp.com/jiaocai.html"
+extra = []
+adapter = "science_books"
+title = "湘科版小学《科学》教材和教参"
+access = "direct_file"
+allow = ["www.hnstp.com/jiaocai.html","www.hnstp.com/jiaocai/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+book_index = true
+
+[[source]]
+id = "MOE-20"
+agency = "教育部"
+level = "national"
+region = "全国"
+term = "2020-autumn"
+url = "https://hudong.moe.gov.cn/srcsite/A26/moe_714/202004/t20200417_444236.html"
+extra = []
+adapter = "history"
+title = "教育部办公厅关于印发2020年中小学教学用书目录的通知"
+access = "direct_file"
+allow = ["hudong.moe.gov.cn/srcsite/A26/moe_714/202004/","www.moe.gov.cn/srcsite/A26/moe_714/202004/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "FLTRP-20"
+agency = "外语教学与研究出版社"
+level = "publisher"
+region = "全国"
+term = "historical"
+url = "https://www.fltrp.com/c/2020-02-12/495206.shtml"
+extra = ["https://cdn.unischool.cn/nse/h5/textbook/resDownload.html"]
+adapter = "index"
+title = "外研版中小学教材电子版免费下载"
+access = "direct_file"
+allow = ["www.fltrp.com/c/2020-02-12/","cdn.unischool.cn/nse/h5/textbook/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "SJS-20"
+agency = "山东教育出版社"
+level = "publisher"
+region = "山东"
+term = "historical"
+url = "https://www.sjs.com.cn/News/NewsDetail.aspx?nId=863"
+extra = ["https://www.sjs.com.cn/ebooks/"]
+adapter = "index"
+title = "鲁教版百余种数字教学资源免费阅读"
+access = "direct_file"
+allow = ["www.sjs.com.cn/News/NewsDetail.aspx","www.sjs.com.cn/ebooks/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "SX-ENG"
+agency = "陕西旅游出版社"
+level = "publisher"
+region = "陕西"
+term = "historical"
+url = "http://pdf.slbyy.com/"
+extra = []
+adapter = "viewer"
+title = "陕旅版英语教材电子版"
+access = "viewer_only"
+allow = ["pdf.slbyy.com/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "ZJ-READ"
+agency = "浙江出版联合集团"
+level = "platform"
+region = "浙江"
+term = "historical"
+url = "https://book.zjeav.com/list.php?mgid=1&sid=16"
+extra = []
+adapter = "viewer"
+title = "浙江普通中小学教科书及教师教学参考书"
+access = "viewer_only"
+allow = ["book.zjeav.com/list.php"]
 days = 7
 validation = "runtime"
 pages = 24
