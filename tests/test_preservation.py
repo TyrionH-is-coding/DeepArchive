@@ -436,29 +436,42 @@ def test_verified_manifests_without_original_database(home, tmp_path):
         assert new.file("shelf/index.html").exists()
 
 
+def _synthetic_7z(files):
+    """Minimal Copy streams and UTF-16 names, independent of the tar.exe locale."""
+    from struct import pack
+    from zlib import crc32
+
+    assert 0 < len(files) < 128 and all(files.values())
+    count = bytes([len(files)])
+    data = b"".join(files.values())
+    sizes = b"".join(b"\xff" + pack("<Q", len(buf)) for buf in files.values())
+    checks = b"".join(pack("<I", crc32(buf)) for buf in files.values())
+    names = b"\0" + "".join(name + "\0" for name in files).encode("utf-16-le")
+    # Header, MainStreamsInfo, PackInfo. One uncompressed folder per stream.
+    header = b"\x01\x04\x06\x00" + count + b"\x09" + sizes + b"\x00"
+    header += b"\x07\x0b" + count + b"\x00" + b"\x01\x01\x00" * len(files)
+    header += b"\x0c" + sizes + b"\x0a\x01" + checks + b"\x00\x08\x00\x00"
+    header += b"\x05" + count + b"\x11\xff" + pack("<Q", len(names)) + names + b"\x00\x00"
+    start = pack("<QQI", len(data), len(header), crc32(header))
+    return b"7z\xbc\xaf\x27\x1c\x00\x04" + pack("<I", crc32(start)) + start + data + header
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows 内置压缩组件")
 def test_A19_windows_container_uses_numbered_pdf_streams(v, tmp_path):
-    import os
-
     from deeparchive import packed
 
     directory = tmp_path / "模拟附件"
     directory.mkdir()
     good = pdf(directory / "甲.pdf", "示例科学七年级上册")
-    (directory / "不应执行.exe").write_bytes(b"synthetic")
-    (directory / "说明.txt").write_bytes(b"plain text")
     package = tmp_path / "测试.7z"
-    native(
-        [
-            Path(os.environ["SystemRoot"]) / "System32/tar.exe",
-            "-c",
-            "--format",
-            "7zip",
-            "-f",
-            package,
-            directory.name,
-        ],
-        cwd=tmp_path,
+    package.write_bytes(
+        _synthetic_7z(
+            {
+                "模拟附件/甲.pdf": good.read_bytes(),
+                "模拟附件/不应执行.exe": b"synthetic",
+                "模拟附件/说明.txt": b"plain text",
+            }
+        )
     )
     cid, sha, _ = add_doc(v, package, "DEMO", "测试包", "bundle")
     job = v.one("SELECT * FROM job WHERE ref=? AND kind='unpack'", (sha,))
