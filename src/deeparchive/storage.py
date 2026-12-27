@@ -161,6 +161,16 @@ def inside(parent, name):
     return path
 
 
+def token_path(home, role):
+    if role not in {"reader", "admin"}:
+        raise ConfigurationError("令牌用途未知")
+    relative = f"state/{role}.token"
+    path = Path(home) / relative
+    if inside(home, relative) != path or path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ConfigurationError("令牌必须在本库内且不能使用链接")
+    return path
+
+
 def location(home=None):
     fallback = Path.home() / "DeepArchiveData" / "state" / "native-home.toml"
     record = settings() if settings().is_file() else fallback
@@ -276,7 +286,7 @@ class Vault:
                 if not self.meta("uuid"):
                     self.setmeta("uuid", uid())
                 for role in ("reader", "admin"):
-                    token = self.home / f"state/{role}.token"
+                    token = token_path(self.home, role)
                     if not token.exists():
                         atomic(token, secrets.token_urlsafe(32))
                 self.db.commit()

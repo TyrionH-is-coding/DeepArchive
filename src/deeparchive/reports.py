@@ -113,10 +113,10 @@ def report(v, *, history=False, light=False):
         row["has_report"] = v.file("reports/runs/" + row["id"] + "/index.html").is_file()
     exports(v, latest, lib, s, detailed=not light)
     atomic(latest / "run-summary.md", summary(s))
+    rebuild(v, lib, s, projection=data)
     if not light:
         record = acceptance(v, lib, s)
         write_acceptance(latest, record)
-        rebuild(v, lib, s)
         if history and run.get("id") and run.get("ended"):
             folder = v.file("reports/runs/" + run["id"])
             if not (folder / "index.html").exists():

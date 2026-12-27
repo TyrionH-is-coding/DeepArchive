@@ -225,3 +225,25 @@ def test_school_parallel_paragraphs_keep_vertical_grade_and_flag_misalignment(tm
 def test_modules_keep_hyphenated_numbers_distinct():
     assert catalog.metadata({"title_raw": "高中数学 选修1-1"})["module"] == "选修1-1"
     assert catalog.metadata({"title_raw": "高中数学 选修1-2"})["module"] == "选修1-2"
+
+
+def test_in_progress_report_refreshes_shelf_from_same_snapshot(v):
+    import json
+
+    from bs4 import BeautifulSoup
+
+    def snapshot(path):
+        page = BeautifulSoup(v.file(path).read_text("utf8"), "html.parser")
+        return json.loads(page.select_one("#data").string)
+
+    for extra, expected_files in ((False, 4), (True, 5)):
+        fixture(v, extra)
+        report(v, light=True)
+        shelf = snapshot("shelf/index.html")
+        current = snapshot("reports/latest/index.html")
+        assert shelf["status"] == current["status"]
+        assert shelf["items"] == current["items"]
+        assert "reviews" not in shelf and "reviews" in current
+        assert shelf["status"]["library"]["pdf"] == expected_files
+        hashes = {f["hash"] for item in shelf["items"] for f in item["files"] if f.get("other_pdf")}
+        assert len(hashes) == shelf["status"]["library"]["other_pdf"]

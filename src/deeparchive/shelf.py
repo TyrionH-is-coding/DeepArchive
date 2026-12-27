@@ -97,7 +97,7 @@ def safe_url(value):
     return value
 
 
-def compact_item(row):
+def compact_item(row, verified=frozenset()):
     d = {
         k: row[k]
         for k in (
@@ -126,7 +126,11 @@ def compact_item(row):
             "companion",
             "verified_pdf",
             "has_pdf",
+            "located",
             "arrived",
+            "verified",
+            "original_pdf",
+            "set_complete",
             "access",
             "check",
             "match",
@@ -178,6 +182,8 @@ def compact_item(row):
         }
         if f["technical"] == "passed" and f["format"] == "pdf":
             x["path"] = f["path"]
+            if f["hash"] not in verified:
+                x["other_pdf"] = True
         x["source"] = safe_url(f["page"] or f["url"])
         x["date"] = local(f["acquired"])[:10] if f["acquired"] else None
         d["files"].append(x)
@@ -206,10 +212,11 @@ def compact_item(row):
 
 
 def display(v, lib, status, *, shelf=False):
+    _, verified = lib.verified_holdings()
     data = {
         "labels": LABELS,
         "demo": v.meta("demo") == "1",
-        "items": [compact_item(r) for r in lib.items.values()],
+        "items": [compact_item(r, verified) for r in lib.items.values()],
         "status": {k: x for k, x in status.items() if k not in ("run",)},
     }
     data["status"]["run"] = {
@@ -267,8 +274,12 @@ def template(data, mode, prefix):
     )
 
 
-def rebuild(v, lib, status, shortcuts=False):
-    data = display(v, lib, status, shelf=True)
+def rebuild(v, lib, status, shortcuts=False, *, projection=None):
+    data = (
+        {k: projection[k] for k in ("labels", "demo", "items", "status")}
+        if projection is not None
+        else display(v, lib, status, shelf=True)
+    )
     path = v.file("shelf/index.html")
     atomic(path, template(data, "shelf", "../"))
     if shortcuts:

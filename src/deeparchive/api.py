@@ -1,11 +1,13 @@
 """仅回环。读者令牌与本机会话隔离，资料预览只按对象 ID 提供。"""
 
+import copy
 import hmac
 import json
 import logging
 import os
 import re
 import secrets
+import sqlite3
 import subprocess
 import threading
 import webbrowser
@@ -15,8 +17,8 @@ from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
 
 from . import engine, review, shelf
-from .query import CursorExpired, Library, status
-from .storage import ConfigurationError, Pause, Vault, atomic, dump, parse, space
+from .query import CursorExpired, Library, _asset, status
+from .storage import ConfigurationError, Pause, Vault, atomic, dump, now, parse, space, token_path
 
 
 def _safe_text(text):
@@ -82,7 +84,14 @@ class LocalServer(ThreadingHTTPServer):
     def __init__(self, home, port=8765, *, offline=False):
         self.offline = offline
         self.home = home
-        self.reader = (home / "state/reader.token").read_text(encoding="ascii").strip()
+        self.reader = token_path(home, "reader").read_text(encoding="ascii").strip()
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{32,128}", self.reader):
+            raise ConfigurationError("本库只读令牌格式异常，已停止启动接口")
+        admin_file = token_path(home, "admin")
+        self._read_guard = threading.Lock()
+        self._watch = None
+        self._cached = None
+        self._generation = None
         self.admin = secrets.token_urlsafe(32)
         self.session = secrets.token_urlsafe(32)
         self.guard = threading.Lock()
@@ -92,7 +101,43 @@ class LocalServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), Handler)
         self.origin = "http://127.0.0.1:" + str(self.server_address[1])
         self.entry = self.origin + "/#admin=" + self.admin
-        atomic(home / "state/admin.token", self.admin)
+        try:
+            atomic(admin_file, self.admin)
+        except Exception:
+            self.server_close()
+            raise
+
+    def library(self, v):
+        """只缓存一份书目投影。每次核对 SQLite 提交代次和磁盘上的原件状态。"""
+        with self._read_guard:
+            if self._watch is None:
+                # data_version 只可在同一连接前后比较。这个只读连接不持有长事务。
+                self._watch = sqlite3.connect(
+                    v.path.as_uri() + "?mode=ro", uri=True, check_same_thread=False
+                )
+
+            def version():
+                return self._watch.execute("PRAGMA data_version").fetchone()[0]
+
+            initial = version()
+            seq = v.scalar("SELECT coalesce(max(seq),0) FROM change_event")
+            stamp = (v.uuid, initial, seq)
+            objects = _asset(v)
+            if (
+                self._cached is not None
+                and stamp == self._generation
+                and self._cached.objects == objects
+                and version() == initial
+            ):
+                lib = copy.copy(self._cached)
+                lib.v, lib.at = v, now()
+                return lib
+            lib = Library(v, objects=objects)
+            if version() == initial:
+                self._cached = copy.copy(lib)
+                self._cached.v = None
+                self._generation = stamp
+            return lib
 
     def request_action(self, data):
         if data.get("action") not in ("pause", "resume", "retry", "ingest", "decide", "undo"):
@@ -143,6 +188,11 @@ class LocalServer(ThreadingHTTPServer):
             engine.submit(self.home, {"action": "pause"})
             self.worker.join(30)
         super().server_close()
+        with self._read_guard:
+            if self._watch is not None:
+                self._watch.close()
+                self._watch = None
+            self._cached = None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -282,11 +332,11 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/v1/search":
             cursor = args.pop("cursor", None)
             limit = int(args.pop("limit", "30"))
-            data = Library(v).search(args, cursor, limit)
+            data = self.server.library(v).search(args, cursor, limit)
             data["items"] = [reader_item(r) for r in data["items"]]
             return self._json(data)
         if route == "/v1/coverage":
-            result = Library(v).coverage(**args)
+            result = self.server.library(v).coverage(**args)
             result["filters"] = {k: _safe_text(x) for k, x in result["filters"].items()}
             result["unresolved"] = [
                 {k: _safe_text(x) for k, x in r.items()} for r in result["unresolved"]
@@ -298,7 +348,8 @@ class Handler(BaseHTTPRequestHandler):
             pieces = route.split("/")
             if len(pieces) > 5 or len(pieces) == 5 and pieces[4] != "relations":
                 return self.fail(404, "资料不存在")
-            row = Library(v).items.get(_uuid(pieces[3]))
+            ident = _uuid(pieces[3])
+            row = self.server.library(v).items.get(ident)
             if not row:
                 return self.fail(404, "资料不存在")
             if len(pieces) == 5:
@@ -335,7 +386,7 @@ class Handler(BaseHTTPRequestHandler):
                 }
             )
         if route == "/admin/data":
-            lib = Library(v)
+            lib = self.server.library(v)
             return self._json(shelf.display(v, lib, status(v, lib)), cookie=True)
         if route.startswith("/admin/review/"):
             return self._json(review.show(v, _uuid(route.removeprefix("/admin/review/"))))

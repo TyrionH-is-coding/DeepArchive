@@ -231,6 +231,14 @@ def test_A20_offline_static_shelf_and_live_review(home):
             page.goto((home / path).as_uri())
             expect(page.locator("#demo")).to_be_visible()
             page.locator('[data-tab="books"]').click()
+            page.locator("#scopeStats summary").click()
+            expect(page.locator("#scopeData")).to_contain_text("合计")
+            page.locator("#types .stat").nth(1).click()
+            expect(page.locator("#f_status")).to_have_value("verified")
+            expect(page.locator("#f_kind")).to_have_value("student")
+            expect(page.locator("#found")).to_contain_text("去重 PDF 1 份")
+            page.locator("#scopeStats summary").click()
+            page.locator("#reset").click()
             page.locator("#q").fill("学生 数学甲")
             page.check("#hasPdf")
             expect(page.locator("#results .booktitle")).to_have_count(1)
@@ -302,3 +310,54 @@ def test_reader_responses_and_inventory_match_published_schemas(home, tmp_path):
             assert response.status_code == expected
             root = {"components": doc["components"], "$ref": "#/components/schemas/" + name}
             Draft202012Validator(root).validate(response.json())
+
+
+def test_reader_cache_rechecks_disk_and_committed_changes(home, monkeypatch):
+    from deeparchive.query import Library
+
+    with Vault(home) as v:
+        ids, _ = fixture(v)
+        f = v.file(
+            v.scalar(
+                "SELECT a.path FROM asset_link l JOIN asset a ON l.hash=a.hash WHERE l.target_id=? LIMIT 1",
+                (ids["S1"],),
+            )
+        )
+    original = Library._load
+    loads = []
+
+    def count_load(lib):
+        loads.append(lib.seq)
+        original(lib)
+
+    monkeypatch.setattr(Library, "_load", count_load)
+    with online(home) as server, httpx.Client(base_url=server.origin, trust_env=False) as c:
+        c.headers["Authorization"] = "Bearer " + server.reader
+        route = "/v1/items/" + ids["S1"]
+        cursor = c.get("/v1/search?limit=1").json()["cursor"]
+        assert c.get(route).json()["verified_pdf"]
+        assert c.get("/v1/coverage").json()["denominator"] == 6
+        assert len(loads) == 1
+        with Vault(home) as v:
+            v.sql(
+                "UPDATE edition SET title=? WHERE id=(SELECT edition_id FROM target WHERE id=?)",
+                ("示例校订", ids["S1"]),
+            )
+        assert c.get(route).json()["title"] == "示例校订"
+        assert len(loads) == 2 and len(set(loads)) == 1
+        gone = f.with_name("暂缺.tmp")
+        f.rename(gone)
+        assert c.get("/v1/search", params={"cursor": cursor, "limit": 1}).status_code == 410
+        assert not c.get(route).json()["verified_pdf"]
+        gone.rename(f)
+        assert c.get(route).json()["verified_pdf"]
+        assert len(loads) == 4
+
+
+def test_empty_reader_token_is_invalid(home):
+    from deeparchive.storage import ConfigurationError
+
+    with Vault(home) as v:
+        v.file("state/reader.token").write_text("", "ascii")
+    with pytest.raises(ConfigurationError, match="令牌"):
+        api.LocalServer(home, 0, offline=True)

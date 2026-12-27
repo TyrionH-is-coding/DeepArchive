@@ -240,12 +240,15 @@ def _asset(v):
 
 
 class Library:
-    def __init__(self, v):
+    def __init__(self, v, *, objects=None):
         self.v = v
         self.at = now()
         self.seq = v.scalar("SELECT coalesce(max(seq),0) FROM change_event")
         self.items = {}
-        self.objects = _asset(v)
+        self.objects = _asset(v) if objects is None else objects
+        self.unavailable = sorted(
+            k for k, value in self.objects.items() if value["technical"] == "failed"
+        )
         self.active = set()
         self.by_cid = defaultdict(set)
         self._load()
@@ -369,7 +372,7 @@ class Library:
             raise ConfigurationError("limit 范围 1 至 200")
         rows = self.select(**filters)
         rows.sort(key=lambda x: (not x["has_pdf"], not x["verified_pdf"], x["title"], x["id"]))
-        token = key(self.v.uuid, self.seq, filters)[:20]
+        token = key(self.v.uuid, self.seq, filters, self.unavailable)[:20]
         offset = 0
         if cursor:
             try:
@@ -387,9 +390,7 @@ class Library:
             message="" if rows else "未找到符合指定条件的版本",
         )
 
-    def totals(self):
-        assets = [a for sha, a in self.objects.items() if sha in self.active]
-        pdf = [a for a in assets if a["format"] == "pdf" and a["technical"] == "passed"]
+    def verified_holdings(self):
         used = set()
         counts = {}
         for kind in ("student", "teacher", "standard"):
@@ -401,12 +402,19 @@ class Library:
                     f["hash"]
                     for f in r["files"]
                     if f["version"] in versions
+                    and f["role"] in CORE
                     and f["match"] == "confirmed"
                     and f["format"] == "pdf"
                     and f["technical"] == "passed"
                     and not f["blocking"]
                     and f["original"]
                 )
+        return counts, used
+
+    def totals(self):
+        assets = [a for sha, a in self.objects.items() if sha in self.active]
+        pdf = [a for a in assets if a["format"] == "pdf" and a["technical"] == "passed"]
+        counts, used = self.verified_holdings()
         all_bytes = sum(x["bytes"] for x in self.objects.values())
         protected = protected_objects(self.v)
         return {

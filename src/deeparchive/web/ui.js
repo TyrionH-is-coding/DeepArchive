@@ -56,6 +56,7 @@ function start(){
   let vals=k==="status"?Object.keys(values):uniq(D.items.flatMap(r=>k==="term"||k==="region"?r.refs.map(t=>t[k]):[r[k]]));
   if(k!=="status")vals.sort((a,b)=>String(a).localeCompare(String(b),"zh-CN",{numeric:true}));
   for(const val of vals)option(box,val,k==="term"?term(val):k==="kind"?D.labels[val]||val:k==="status"?values[val]:k==="scope"?scopeNames[val]||val:val);
+  if(k==="kind")option(box,"rest","其他 PDF");
   box.value=old[k]||"";box.onchange=()=>{if(k==="kind")chosen=box.value;renderBooks()};$("filters").append(box)
  }
  if(D.reviews){const type=$("reviewKind"),was=type.value;type.replaceChildren();option(type,"","全部异常类型");for(const k of uniq(D.reviews.map(r=>r.category)))option(type,k,category[k]||k);type.value=was}
@@ -81,7 +82,7 @@ function selected(r,f){
   if(k==="term"||k==="region"||!v)continue;
   if(k==="status"){
    if(v==="verified"&&!r.verified_pdf||v==="unverified"&&r.verified_pdf||v==="review"&&r.check!=="review"||v==="excerpt"&&!r.files.some(x=>["chapter","excerpt","sample"].includes(x.role))||v==="incomplete"&&!(r.total>1&&r.missing_parts?.length)||v==="counted"&&!r.refs.some(e=>e.counted&&(!f.term||e.term===f.term)&&(!f.region||e.region===f.region))||["restricted","located","missing"].includes(v)&&r.access!==v)return false
-  }else if(k==="kind"&&v==="rest"){if(!r.has_pdf||r.verified_pdf&&["student","teacher","standard"].includes(r.kind))return false}
+  }else if(k==="kind"&&v==="rest"){if(!r.files.some(x=>x.other_pdf&&x.match!=="rejected"))return false}
   else if(String(r[k])!==v)return false
  }
  return (!f.term&&!f.region)||r.refs.some(x=>(!f.term||f.term===x.term)&&(!f.region||f.region===x.region))
@@ -99,6 +100,31 @@ function fileLink(f,name="打开 PDF"){
  const url=live?"/admin/pdf/"+encodeURIComponent(f.id):prefix+f.path;
  return a(name,url,"btn primary")
 }
+function showScope(counted,filters){
+ const stats=$("scopeStats");
+ stats.ontoggle=()=>{if(stats.open)showScope(counted,filters)};
+ if(!stats.open)return;
+ const group=new Map();
+ for(const row of counted){
+  if(!group.has(row.kind))group.set(row.kind,[]);
+  group.get(row.kind).push(row);
+ }
+ const numbers=(name,rows)=>{
+  const n=rows.length;
+  return [name,fmt(n),...["located","arrived","original_pdf","verified","verified_pdf"].map(k=>{
+   const got=rows.filter(r=>r[k]).length;
+   return n?fmt(got)+" · "+(got/n*100).toFixed(1)+"%":"不适用"
+  })]
+ };
+ const students=group.get("student")||[];
+ const known=students.filter(r=>["known","paired"].includes(r.companion)).length;
+ const paired=students.filter(r=>r.companion==="paired").length;
+ $("scopeData").replaceChildren(
+  el("p","quiet",join(filters.term?term(filters.term):"跨学期去重",filters.region||"全部地区","分母为下列结果中有明确选用证据的书目，包含当前保存状态筛选。")),
+  table(["资料类型","已确认应收","已定位","全卷到位","原始 PDF","已核验","已验 PDF"],
+    [numbers("合计",counted),...[...group].map(([k,v])=>numbers(D.labels[k]||k,v))]),
+  el("p","quiet",join("已核实配套教参 "+(known?paired+" / "+known:"不适用"),"配套未知 "+students.filter(r=>r.companion==="unknown").length,"无独立教参 "+students.filter(r=>r.companion==="none").length,"本表仅描述已知资料")))
+}
 function renderBooks(reset=true){
  if(reset)page=0;
  const q=$("q").value.trim().split(/\s+/).map(clean),has=$("hasPdf").checked;
@@ -106,8 +132,13 @@ function renderBooks(reset=true){
  for(const k of Object.keys(keyList)){const b=$("f_"+k);filters[k]=b.value;b.classList.toggle("picked",!!b.value)}
  if(chosen==="rest")filters.kind="rest";else chosen=filters.kind;
  const lib=D.status.library;
- const cards=[["","全部资料",lib.pdf,"可读 PDF 原件"],["student","学生教材",lib.student,"已核验整册"],["teacher","教师用书",lib.teacher,"已核验教参"],["standard","课程标准",lib.standard,"已核验文件"],["rest","其他 PDF",lib.other_pdf,"含目录、方案、待核及节选"]];
- $("types").replaceChildren(...cards.map(([k,t,n,note])=>{const b=stat(t,n==null?fmt(new Set(D.items.filter(r=>!["student","teacher","standard"].includes(r.kind)).flatMap(r=>r.files.filter(f=>f.path).map(f=>f.hash))).size):fmt(n),note,()=>{chosen=k;$("f_kind").value=k;renderBooks()});b.classList.toggle("on",k===chosen);return b}));
+ const cards=[["","全部资料",lib.pdf,"去重后的可读 PDF"],["student","学生教材",lib.student,"已核验整册"],["teacher","教师用书",lib.teacher,"已核验教参"],["standard","课程标准",lib.standard,"已核验文件"],["rest","其他 PDF",lib.other_pdf,"含目录、方案、待核及节选"]];
+ $("types").replaceChildren(...cards.map(([k,t,n,note])=>{
+  const stateFilter=k&&k!=="rest"?"verified":"";
+  const b=stat(t,fmt(n),note,()=>{chosen=k;$("f_kind").value=k;$("f_status").value=stateFilter;renderBooks()});
+  const on=k===chosen&&(!k||filters.status===stateFilter);
+  b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on));return b
+ }));
  found=D.items.filter(r=>(!has||r.has_pdf)&&selected(r,filters)&&q.every(w=>clean(r.keywords).includes(w)));
  const order=$("order").value;
  const rank=x=>x.verified_pdf?({student:0,teacher:1,standard:2}[x.kind]??3):x.has_pdf?4:x.access==="local"?5:x.access==="located"?6:x.pending?8:7;
@@ -116,7 +147,10 @@ function renderBooks(reset=true){
  found.sort((a,b)=>(order==="home"?rank(a)-rank(b):order==="date"?stamp(b).localeCompare(stamp(a)):0)||collator.compare(a.title,b.title)||a.id.localeCompare(b.id));
  if(page*25>=found.length)page=0;
  const counted=found.filter(r=>r.refs.some(t=>t.counted&&(!filters.term||filters.term===t.term)&&(!filters.region||filters.region===t.region)));
- $("found").textContent="匹配 "+fmt(found.length)+" 条　·　本地 PDF "+fmt(found.filter(r=>r.has_pdf).length)+" 条　·　已确认应收 "+fmt(counted.length)+" 条";
+ const hashes=new Set();
+ for(const r of found)for(const f of r.files)if(f.path&&f.match!=="rejected"&&(chosen!=="rest"||f.other_pdf))hashes.add(f.hash);
+ $("found").textContent=join("匹配 "+fmt(found.length)+" 条","去重 PDF "+fmt(hashes.size)+" 份","已确认应收 "+fmt(counted.length)+" 条");
+ showScope(counted,filters);
  const rows=found.slice(page*25,page*25+25).map(r=>{
   const files=r.files.filter(f=>f.path&&f.match!=="rejected"),file=files[0];
   const icon=txt(({student:"学",teacher:"教",standard:"标",catalog:"目"})[r.kind]||"档","spine "+(r.kind||"other"));
@@ -156,7 +190,7 @@ function overview(){
  $("summaryActions").replaceChildren(badge(state[s.run.state]||"尚未开始",s.run.state==="done"?"good":"alert"),live?btn("查阅书架",()=>choose(""),"primary"):a("打开离线书架 ↗",prefix+"shelf/index.html","btn primary"));
  $("metrics").replaceChildren(stat("可读 PDF",fmt(l.pdf),"其中今日新增 "+fmt(s.new_today),()=>{$("hasPdf").checked=true;go("books")}),
  ...["student","teacher","standard"].map(k=>stat(D.labels[k],fmt(l[k]),"已核验原始 PDF",()=>choose(k,"verified"))),
- stat("其他 PDF",fmt(l.other_pdf),"含方案、目录、待核及节选",()=>choose("","unverified")));
+ stat("其他 PDF",fmt(l.other_pdf),"含方案、目录、待核及节选",()=>choose("rest")));
  const grid=arr=>el("div","grid",...arr.map(([label,n])=>el("div","",txt(label,"quiet"),el("strong","",n))));
  $("totals").replaceChildren(grid([["本轮复用",fmt(s.run_files.reused)],["已核验整册",fmt(l.student+l.teacher)],["目录 PDF",fmt(new Set(D.items.filter(r=>r.kind==="catalog").flatMap(r=>r.files.filter(f=>f.path).map(f=>f.hash))).size)],["缺卷",fmt(c.partial_volumes)],["仅有入口",fmt(c.located-c.arrived-c.partial_volumes)],["隔离记录",fmt(s.quarantine)],["在审",fmt(s.review)],["馆藏占用",size(l.bytes)],["磁盘可用",size(s.disk.free)]]),
  el("div","mark "+(c.national_rate===null?"warn":""),"全国覆盖率　"+(c.national_rate==null?c.confidence:(c.national_rate*100).toFixed(1)+"%")+"　·　"+term(s.term)+" 仅统计具备选用依据的书目。出版信息与历史文件另计。"));
