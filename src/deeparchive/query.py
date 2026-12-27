@@ -4,7 +4,7 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from .catalog import EDITION_KEYS, KINDS, metadata
+from .catalog import EDITION_KEYS, KINDS, metadata, publisher_ledger
 from .sections import progress as section_progress
 from .storage import ConfigurationError, key, local, now, parse, space
 from .verify import norm
@@ -574,6 +574,7 @@ def status(v, lib=None, term=None):
     )
     uploads = v.all("SELECT outcome,requested,bytes FROM run_file WHERE run_id=?", (run.get("id"),))
     backup = v.one("SELECT at,kind,count,verified,independent FROM backup_set ORDER BY at DESC LIMIT 1")
+    units = list(publisher_ledger(v))
     return dict(
         schema_version=1,
         as_of=lib.at,
@@ -595,7 +596,9 @@ def status(v, lib=None, term=None):
             a["format"] == "pdf" and h in lib.active and local(a["acquired"])[:10] == today
             for h, a in lib.objects.items()
         ),
-        publishers=v.one(
-            "SELECT count(*) planned,count(checked) attempted,sum(coalesce(url,'')='') unknown FROM publisher"
+        publishers=dict(
+            planned=len(units),
+            attempted=sum(bool(p["checked"]) for p in units),
+            unknown=sum(not p["url"] for p in units),
         ),
     )

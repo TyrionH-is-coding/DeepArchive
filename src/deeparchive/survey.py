@@ -4,7 +4,7 @@ import csv
 import re
 from urllib.parse import urlsplit
 
-from .catalog import publishers
+from .catalog import publisher_ledger, publishers
 from .sources import BOOKS, policy_for, register
 from .storage import RES, dump, key, now, parse, uid
 
@@ -129,17 +129,43 @@ def plan_regions(v, term):
 
 def plan_publishers(v, term):
     for p in {x["name"]: x for x in publishers().values()}.values():
+        prior = v.one("SELECT * FROM publisher WHERE name=?", (p["name"],))
+        if prior and (prior["url"] or "") != p["entry"]:
+            v.event("publisher.entry", p["name"], previous=prior, url=p["entry"], proof=p["evidence"])
+            v.sql(
+                "UPDATE publisher SET checked=NULL,outcome=NULL,next_check=NULL,source_id=NULL WHERE name=?",
+                (p["name"],),
+            )
+            v.sql(
+                """UPDATE job SET state='superseded',next_check=NULL,updated=?
+                WHERE kind IN ('publisher','publisher_lookup') AND ref=? AND state!='running'""",
+                (now(), p["name"]),
+            )
         v.sql(
             """INSERT INTO publisher(name,url,basis) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET url=excluded.url,
             basis=CASE WHEN publisher.basis LIKE 'row:%' THEN publisher.basis ELSE excluded.basis END""",
             (p["name"], p["entry"], p["evidence"]),
         )
-    for row in v.all("SELECT * FROM publisher"):
+    for row in publisher_ledger(v):
         name = row["name"]
+        for alias in row["aliases"]:
+            v.sql(
+                """UPDATE job SET state='superseded',next_check=NULL,updated=?
+                   WHERE kind='publisher_lookup' AND ref=? AND state NOT IN ('running','superseded')""",
+                (now(), alias),
+            )
         sid = "PUB-" + key(name)[:12]
         if row["url"]:
             survey_source(
-                v, sid, row["url"], name, "全国", "unknown", "publisher", "publisher", proof=row["basis"]
+                v,
+                sid,
+                row["url"],
+                name,
+                "全国",
+                "unknown",
+                "publisher",
+                "publisher",
+                proof=row["website_basis"] or row["basis"],
             )
             v.sql("UPDATE publisher SET source_id=? WHERE name=?", (sid, name))
             v.sql(
@@ -148,11 +174,14 @@ def plan_publishers(v, term):
             )
         else:
             sid = None
+        names = [name, *row["aliases"]]
         probes = [
             dict(x)
             for x in v.sql(
-                "SELECT DISTINCT stage,subject,system,series,revision_year FROM edition WHERE publisher=?",
-                (name,),
+                "SELECT DISTINCT stage,subject,system,series,revision_year FROM edition WHERE publisher IN ("
+                + ",".join("?" * len(names))
+                + ") ORDER BY 1,2,3,4,5",
+                names,
             )
         ]
         query = " ".join(
@@ -163,14 +192,28 @@ def plan_publishers(v, term):
                 *sorted({str(val) for x in probes for val in x.values() if val}),
             ]
         )
-        v.enqueue(
+        payload = {"url": row["url"], "query": query, "scope": probes}
+        job = v.enqueue(
             "publisher" if sid else "publisher_lookup",
             term,
             name,
-            {"url": row["url"], "query": query, "scope": probes},
+            payload,
             source=sid,
             priority=4,
         )
+        existing = v.one("SELECT state,payload FROM job WHERE id=?", (job,))
+        if existing["state"] == "superseded":
+            v.update(
+                "job",
+                job,
+                state="queued",
+                next_check=None,
+                error=None,
+                updated=now(),
+                payload=dump(payload),
+            )
+        elif existing["state"] != "running" and existing["payload"] != dump(payload):
+            v.update("job", job, payload=dump(payload), updated=now())
     v.db.commit()
 
 

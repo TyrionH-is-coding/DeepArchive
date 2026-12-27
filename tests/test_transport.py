@@ -139,6 +139,45 @@ def test_A13_dynamic_link_counts_and_one_source_down(v):
     assert v.scalar("SELECT count(*) FROM review WHERE category='index' AND reason LIKE '%基线%'")
 
 
+def test_A15_aliases_website_changes_and_missing_publisher_evidence(v, monkeypatch):
+    from deeparchive import catalog
+
+    jobs.start_run(v, TERM, {})
+    name, alias = "星河教育出版社", "星河版"
+    v.add("publisher", name=alias, basis="row:1", checked=now(), outcome="旧记录")
+    v.add("publisher", name=name, basis="row:2", checked=now(), outcome="未核官网")
+    old = v.enqueue("publisher_lookup", TERM, alias)
+    p = {"name": name, "entry": "https://books.example/a/", "evidence": "https://books.example/about"}
+    registry = {alias: p, name: p}
+    monkeypatch.setattr(catalog, "publishers", lambda: registry)
+    monkeypatch.setattr(survey, "publishers", lambda: registry)
+    survey.plan_publishers(v, TERM)
+    assert v.scalar("SELECT state FROM job WHERE id=?", (old,)) == "superseded"
+    rows = list(catalog.publisher_ledger(v))
+    assert len(rows) == 1 and rows[0]["aliases"] == {alias: "row:1"}
+    assert rows[0]["basis"] == "row:2" and rows[0]["website_basis"] == p["evidence"]
+    assert rows[0]["checked"] is None
+    seen = []
+
+    def dispatch(r):
+        seen.append(str(r.url))
+        return httpx.Response(200, text='<meta charset="utf-8"><title>星河教育出版社</title>')
+
+    with mock(dispatch) as c:
+        jobs.drain(v, TERM, client=c)
+        survey.plan_publishers(v, TERM)
+        jobs.drain(v, TERM, client=c)
+        assert seen == ["https://books.example/a/"]
+        assert next(catalog.publisher_ledger(v))["checked"]
+        p["entry"] = "https://books.example/b/"
+        survey.plan_publishers(v, TERM)
+        assert not next(catalog.publisher_ledger(v))["checked"]
+        jobs.drain(v, TERM, client=c)
+    assert seen == ["https://books.example/a/", "https://books.example/b/"]
+    assert v.scalar("SELECT count(*) FROM publisher") == 2
+    assert query.status(v)["publishers"] == {"planned": 1, "attempted": 1, "unknown": 0}
+
+
 def test_A15_national_actual_probes_delegations_and_publishers(v):
     jobs.start_run(v, TERM, {})
     survey.plan_regions(v, TERM)

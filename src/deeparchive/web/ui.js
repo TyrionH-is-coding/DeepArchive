@@ -207,7 +207,7 @@ function renderScope(tab=scopeActive){
  let headers=[],rows=[],note="";
  if(tab==="地区与学段"){headers=["地区","学段","公开入口核对结果","检查时间","下次复查","来源"];rows=D.surveys.map(r=>[r.region,r.stage,badge(r.outcome,r.outcome==="已确认附件"?"good":"alert"),date(r.checked),date(r.next_check),external("官方入口 ↗",r.entry)]);note="状态限于实际核查过的入口。地方自编表、学校征订单、出版社价格表各有适用范围。"}
  if(tab==="目录版本"){headers=["学期","来源","范围","状态","已解析","待核","已排除","问题"];rows=D.catalogs.map(x=>[term(x.term),x.source_id,x.scope,state[x.state]||x.state,x.parsed,x.pending,x.excluded,x.issue]);note="保留历史快照，跨页条目按逻辑行登记。不同目录的行数不可直接相加作为分母。"}
- if(tab==="出版单位"){headers=["出版单位","最近核查","访问结果","下次复查","来源"];rows=D.publishers.map(x=>[x.name,date(x.checked),x.outcome||"待查",date(x.next_check),external("入口 ↗",x.url)]);note="官网及可用栏目逐项核对。未核实的网址不参与下载。"}
+ if(tab==="出版单位"){headers=["出版单位","原表别称","最近核查","访问结果","下次复查","来源","核对依据"];rows=D.publishers.map(x=>[x.name,Object.keys(x.aliases||{}).join("、")||"—",date(x.checked),x.outcome||"待查",date(x.next_check),external("入口 ↗",x.url),external("依据 ↗",x.website_basis)]);note="官网及可用栏目逐项核对。未核实的网址不参与下载。"}
  if(tab==="来源访问"){headers=["来源","机构","条件","最近状态","最近成功","异常","入口"];rows=D.sources.map(x=>[x.id,x.agency,({direct_file:"开放附件",viewer_only:"仅阅读",metadata_only:"仅书目"})[x.access]||x.access,state[x.status]||x.status,date(x.success),x.error,external("来源 ↗",x.url)]);note="最近一次成功与最近请求的结果分别保留。失效链接不会清除已存文件。"}
  $("scopeNote").replaceChildren(el("h2","",tab+" · "+rows.length),el("p","quiet",note));$("scopeTable").replaceChildren(table(headers,rows))
 }

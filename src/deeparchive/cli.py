@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import __version__, engine, jobs, query, sources
+from .catalog import publisher_ledger
 from .storage import (
     DEFAULT_TERM,
     ROOT,
@@ -317,7 +318,7 @@ def plan(v, term, args):
         known_targets=n,
         source_count=len(rows),
         sources=rows,
-        publishers=v.scalar("SELECT count(*) FROM publisher"),
+        publishers=sum(1 for _ in publisher_ledger(v)),
         due=tasks,
         disk=space(v.home, v.cfg),
         estimated_bytes=None,

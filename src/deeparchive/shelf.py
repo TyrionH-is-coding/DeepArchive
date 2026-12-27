@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .archive import inspect_file
+from .catalog import publisher_ledger
 from .export import safe_name
 from .query import LABELS, Library
 from .storage import PACKAGE, ConfigurationError, atomic, digest, dump, inside, local
@@ -230,9 +231,7 @@ def display(v, lib, status, *, shelf=False):
         data["sources"] = v.all(
             "SELECT id,agency,url,level,status,error,access,checked,success,next_check FROM source WHERE access!='local_import' ORDER BY level,id"
         )
-        data["publishers"] = v.all(
-            "SELECT name,url,outcome,checked,next_check FROM publisher ORDER BY name"
-        )
+        data["publishers"] = list(publisher_ledger(v))
         data["catalogs"] = (
             v.all("""SELECT c.scope,c.state,c.parsed,c.pending,c.excluded,c.issue,c.term,s.source_id,s.title
             FROM catalog c JOIN snapshot s ON c.snapshot_id=s.id WHERE c.kind NOT IN ('publication','superseded') ORDER BY c.term DESC,c.scope""")

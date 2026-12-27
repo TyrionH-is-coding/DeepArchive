@@ -51,6 +51,24 @@ def pubname(name):
     return publishers().get(norm(name), {}).get("name") or name or None
 
 
+def publisher_ledger(v):
+    """保留旧条目的依据。只有无独立入口、且有明确对应关系的简称才归并。"""
+    rows = {r["name"]: r for r in v.all("SELECT * FROM publisher ORDER BY name")}
+    result = {}
+    for name, row in rows.items():
+        canonical = pubname(name)
+        if canonical not in rows or row["source_id"] or row["url"]:
+            canonical = name
+        unit = result.setdefault(canonical, {**rows[canonical], "aliases": {}})
+        if name != canonical:
+            unit["aliases"][name] = row["basis"]
+    for name in sorted(result):
+        row = result[name]
+        config = publishers().get(norm(name), {})
+        row["website_basis"] = config.get("evidence") if config.get("entry") == row["url"] else None
+        yield row
+
+
 def grade_num(x):
     return int(x) if x.isdigit() else NUMS.index(x)
 

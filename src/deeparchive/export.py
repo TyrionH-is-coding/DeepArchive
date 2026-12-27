@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 from .backup import _copy
+from .catalog import publisher_ledger
 from .gitcheck import public_ok
 from .query import Library
 from .storage import (
@@ -189,8 +190,8 @@ def exports(v, folder, lib, status, *, detailed=True):
     )
     csv_write(
         folder / "publishers.csv",
-        "name outcome url basis checked next_check".split(),
-        v.all("SELECT * FROM publisher ORDER BY name"),
+        "name outcome url basis checked next_check source_id website_basis aliases".split(),
+        ({**row, "aliases": dump(row["aliases"])} for row in publisher_ledger(v)),
     )
     csv_write(
         folder / "sources.csv",

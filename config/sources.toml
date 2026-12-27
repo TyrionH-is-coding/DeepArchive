@@ -1015,3 +1015,63 @@ days = 7
 validation = "runtime"
 pages = 24
 depth = 0
+
+[[source]]
+id = "HB-SCI-4"
+agency = "湖北教育出版社"
+level = "publisher"
+region = "湖北"
+term = "historical"
+url = "https://chc.hbedup.com/eBook/web/%E7%A7%91%E5%AD%A6%E5%9B%9B%E5%B9%B4%E7%BA%A7%E4%B8%8B%E5%86%8C.pdf"
+extra = []
+adapter = "index"
+title = "科学四年级下册（2003年版）"
+access = "direct_file"
+allow = ["chc.hbedup.com/eBook/web/"]
+days = 7
+validation = "runtime"
+pages = 1
+depth = 0
+kind = "student"
+book_index = true
+proof = "https://m.thepaper.cn/newsDetail_forward_6003976"
+
+[[source]]
+id = "HB-SCI-5"
+agency = "湖北教育出版社"
+level = "publisher"
+region = "湖北"
+term = "historical"
+url = "https://chc.hbedup.com/eBook/web/%E7%A7%91%E5%AD%A6%E4%BA%94%E5%B9%B4%E7%BA%A7%E4%B8%8B%E5%86%8C.pdf"
+extra = []
+adapter = "index"
+title = "科学五年级下册（2003年版）"
+access = "direct_file"
+allow = ["chc.hbedup.com/eBook/web/"]
+days = 7
+validation = "runtime"
+pages = 1
+depth = 0
+kind = "student"
+book_index = true
+proof = "https://m.thepaper.cn/newsDetail_forward_6003976"
+
+[[source]]
+id = "HB-SCI-6"
+agency = "湖北教育出版社"
+level = "publisher"
+region = "湖北"
+term = "historical"
+url = "https://chc.hbedup.com/eBook/web/%E7%A7%91%E5%AD%A6%E5%85%AD%E5%B9%B4%E7%BA%A7%E4%B8%8B%E5%86%8C.pdf"
+extra = []
+adapter = "index"
+title = "科学六年级下册（2003年版）"
+access = "direct_file"
+allow = ["chc.hbedup.com/eBook/web/"]
+days = 7
+validation = "runtime"
+pages = 1
+depth = 0
+kind = "student"
+book_index = true
+proof = "https://m.thepaper.cn/newsDetail_forward_6003976"
