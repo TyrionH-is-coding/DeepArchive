@@ -3,18 +3,29 @@
 import os
 import re
 import stat
+import subprocess
+import sys
+import tempfile
+import time
 import zipfile
-from pathlib import PurePosixPath
+from collections import Counter
+from pathlib import Path, PurePosixPath
 
+import psutil
 import pymupdf as fitz
 
+from . import packed
 from .fetch import Response
 from .sources import EXT, candidate, classify, ext, policy_for, role_for, snapshot
-from .storage import MIB, ConfigurationError, append, atomic, digest, dump, now, parse, uid
+from .storage import MIB, ConfigurationError, Pause, append, atomic, digest, dump, now, parse, uid
 
 
 class InvalidAsset(ValueError):
     pass
+
+
+class PackedUnavailable(ValueError):
+    """主容器仍可保留，成员需要另行核实。"""
 
 
 def inspect_file(path, hint=""):
@@ -82,6 +93,15 @@ def inspect_file(path, hint=""):
 
 
 def quarantine(v, path, cid, reason, sha=None):
+    if (
+        path is None
+        and sha
+        and v.scalar(
+            "SELECT 1 FROM quarantine WHERE hash=? AND candidate_id=? AND reason=? AND path IS NULL",
+            (sha, cid, reason),
+        )
+    ):
+        return
     qid = uid()
     dest = v.file("quarantine/" + qid + ".blocked")
     if path and path.exists() and path.is_relative_to(v.home / "staging"):
@@ -226,9 +246,9 @@ def store(
         v.enqueue(
             "catalog", c["term"], sid, {"candidate": cid, "hash": sha}, source=c["source_id"], priority=3
         )
-    if fmt in {"doc", "rar", "7z", "ppt"}:
+    if fmt in {"doc", "ppt"}:
         v.issue("format", "原件已保留，该格式暂不自动解包或解析", candidate=cid, sha=sha, format=fmt)
-    if fmt == "zip":
+    if fmt in {"zip", "rar", "7z"}:
         v.enqueue(
             "unpack",
             c["term"],
@@ -260,6 +280,19 @@ def stage_copy(v, source, cid, *, expected=None, **kwargs):
 
 def recover(v):
     recovered = 0
+    # 在支持新格式的版本中首次启动时，补查上个版本已保存的独立容器。
+    for obj in v.all("""SELECT a.hash,ac.candidate_id,c.term,c.source_id FROM asset a
+       JOIN acquisition ac ON a.hash=ac.hash JOIN candidate c ON c.id=ac.candidate_id
+       WHERE a.format IN ('rar','7z') AND ac.parent IS NULL AND ac.role!='excluded'
+       AND a.technical='passed' AND NOT EXISTS(SELECT 1 FROM job j WHERE j.ref=a.hash AND j.kind='unpack')"""):
+        v.enqueue(
+            "unpack",
+            obj["term"],
+            obj["hash"],
+            {"candidate": obj["candidate_id"], "depth": 0},
+            source=obj["source_id"],
+            priority=2,
+        )
     for f in sorted((v.home / "staging").glob("*.pending")):
         try:
             record = parse(f.read_text(encoding="utf-8"))
@@ -289,12 +322,147 @@ def member_name(item):
     return name.replace("\\", "/")
 
 
+def _register_member(v, sha, c, depth, index, name, out):
+    member = PurePosixPath(name)
+    title = member.stem
+    policy = policy_for(v, c["source_id"])
+    fallback = "catalog" if c["kind"] == "catalog" else "other"
+    if policy["adapter"] == "science_books" and member.suffix.lower() == ".pdf":
+        fallback = parse(c["detail"]).get("publication_kind", fallback)
+        if fallback in {"student", "teacher"} and "年级" not in title:
+            title = c["title"] + " · " + title
+    kind = classify(title, fallback)
+    url = f"archive:{sha}/{index}/{name}"
+    child = candidate(
+        v,
+        c["source_id"],
+        url,
+        title,
+        kind,
+        role_for(title, kind),
+        c["term"],
+        page=c["page"],
+        snap=c["snapshot_id"],
+        access="local_import",
+        detail={"parent": sha, "member": name},
+    )
+    store(
+        v,
+        child,
+        Response("saved", url, out, digest(out), out.stat().st_size),
+        parent=sha,
+        member=name,
+        depth=depth + 1,
+    )
+
+
+def _read_packed(v, path, directory):
+    floor = v.room()["floor"]
+    args = [sys.executable, "-I", str(Path(packed.__file__).resolve()), str(path), str(floor)]
+    with subprocess.Popen(
+        args,
+        cwd=directory,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    ) as worker:
+        start = time.monotonic()
+        try:
+            while worker.poll() is None:
+                try:
+                    if (
+                        psutil.Process(worker.pid).memory_info().rss > 768 * MIB
+                        or time.monotonic() - start > 90
+                    ):
+                        raise PackedUnavailable("压缩包读取超过内存或时间限制")
+                    worker.wait(timeout=0.1)
+                except subprocess.TimeoutExpired:
+                    continue
+                except psutil.NoSuchProcess:
+                    break
+            code = worker.wait()
+        finally:
+            if worker.poll() is None:
+                worker.kill()
+                worker.wait()
+    if code == 4:
+        raise Pause("解包期间磁盘空间不足")
+    if code == 5:
+        raise PackedUnavailable("本系统没有可用的 RAR 或 7z 读取组件")
+    manifest = directory / "members.json"
+    if code or not manifest.is_file() or manifest.is_symlink() or manifest.stat().st_size > 5 * MIB:
+        raise PackedUnavailable("容器受限、损坏或成员超出读取范围")
+    rows = parse(manifest.read_text(encoding="utf-8"))
+    if not isinstance(rows, list) or len(rows) > packed.MAX_FILES:
+        raise PackedUnavailable("未得到合法的压缩包清单")
+    return rows
+
+
+def _packed_pdfs(v, sha, c, path, depth):
+    saved = 0
+    cid = c["id"]
+    with tempfile.TemporaryDirectory(dir=v.file("staging"), prefix="packed-") as tmp:
+        directory = Path(tmp)
+        rows = _read_packed(v, path, directory)
+        for i, r in enumerate(rows):
+            name = r["name"]
+            if r["state"] == "unsafe":
+                quarantine(
+                    v, None, cid, "未提取链接、加密、路径异常或可执行的压缩成员 " + name[:180], sha
+                )
+            if r["state"] != "pdf":
+                continue
+            out = directory / f"{i:04d}.part"
+            if (
+                r["index"] != i
+                or not packed.safe_name(name)
+                or not name.lower().endswith(".pdf")
+                or not out.is_file()
+                or out.is_symlink()
+                or out.resolve().parent != directory.resolve()
+                or out.stat().st_size != r["bytes"]
+                or out.stat().st_nlink != 1
+            ):
+                raise PackedUnavailable("压缩成员与已核清单不一致")
+            try:
+                _register_member(v, sha, c, depth, i, name, out)
+                saved += 1
+            except InvalidAsset:
+                r["state"] = "quarantine"
+        manifest = v.file(f"manifests/members-{sha}.json")
+        atomic(manifest, dump({"parent": sha, "members": rows, "saved": saved, "at": now()}))
+        counts = dict(Counter(x["state"] for x in rows))
+        v.event("container.checked", sha, counts=counts, saved=saved)
+        for old in v.all(
+            """SELECT id FROM review WHERE category='format' AND state='open'
+            AND hash=? AND candidate_id=? AND NOT EXISTS (SELECT 1 FROM decision WHERE review_id=review.id)""",
+            (sha, cid),
+        ):
+            v.update("review", old["id"], state="superseded", updated=now())
+            v.event(
+                "review.superseded",
+                old["id"],
+                reason="系统组件已完成成员清点，非 PDF 继续保存在容器内",
+                counts=counts,
+            )
+        v.db.commit()
+    return saved
+
+
 def unpack(v, sha, cid, depth=0):
     if depth >= 3:
         v.issue("zip", "嵌套超过三层", candidate=cid, sha=sha)
         return 0
     c = v.one("SELECT * FROM candidate WHERE id=?", (cid,))
-    path = v.file(v.scalar("SELECT path FROM asset WHERE hash=?", (sha,)))
+    asset = v.one("SELECT path,format FROM asset WHERE hash=?", (sha,))
+    if not asset or asset["path"] != object_path(sha, asset["format"]):
+        raise PackedUnavailable("压缩包登记路径异常")
+    path = v.file(asset["path"])
+    if digest(path) != sha:
+        raise PackedUnavailable("压缩包校验不符，请先巡检原件")
+    if asset["format"] in ("rar", "7z"):
+        return _packed_pdfs(v, sha, c, path, depth)
     saved = 0
     size = 0
     with zipfile.ZipFile(path) as z:
@@ -333,36 +501,7 @@ def unpack(v, sha, cid, depth=0):
                         dst.write(block)
                 if count != item.file_size:
                     raise ValueError("解包长度不符")
-                title = member.stem
-                policy = policy_for(v, c["source_id"])
-                fallback = "catalog" if c["kind"] == "catalog" else "other"
-                if policy["adapter"] == "science_books" and member.suffix.lower() == ".pdf":
-                    fallback = parse(c["detail"]).get("publication_kind", fallback)
-                    if fallback in {"student", "teacher"} and "年级" not in title:
-                        title = c["title"] + " · " + title
-                kind = classify(title, fallback)
-                url = f"archive:{sha}/{index}/{name}"
-                child = candidate(
-                    v,
-                    c["source_id"],
-                    url,
-                    title,
-                    kind,
-                    role_for(title, kind),
-                    c["term"],
-                    page=c["page"],
-                    snap=c["snapshot_id"],
-                    access="local_import",
-                    detail={"parent": sha, "member": name},
-                )
-                store(
-                    v,
-                    child,
-                    Response("saved", url, out, digest(out), count),
-                    parent=sha,
-                    member=name,
-                    depth=depth + 1,
-                )
+                _register_member(v, sha, c, depth, index, name, out)
                 saved += 1
             except InvalidAsset:
                 continue

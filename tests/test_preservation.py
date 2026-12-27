@@ -434,3 +434,62 @@ def test_verified_manifests_without_original_database(home, tmp_path):
         assert shelf.open_item(new, objs[0]["id"], dry=True)[0]["sha256"] == objs[0]["hash"]
         assert new.scalar("SELECT count(*) FROM review WHERE category='recovery'") == 1
         assert new.file("shelf/index.html").exists()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows 内置压缩组件")
+def test_A19_windows_container_uses_numbered_pdf_streams(v, tmp_path):
+    import os
+
+    from deeparchive import packed
+
+    directory = tmp_path / "模拟附件"
+    directory.mkdir()
+    good = pdf(directory / "甲.pdf", "示例科学七年级上册")
+    (directory / "不应执行.exe").write_bytes(b"synthetic")
+    (directory / "说明.txt").write_bytes(b"plain text")
+    package = tmp_path / "测试.7z"
+    native(
+        [
+            Path(os.environ["SystemRoot"]) / "System32/tar.exe",
+            "-c",
+            "--format",
+            "7zip",
+            "-f",
+            package,
+            directory.name,
+        ],
+        cwd=tmp_path,
+    )
+    cid, sha, _ = add_doc(v, package, "DEMO", "测试包", "bundle")
+    job = v.one("SELECT * FROM job WHERE ref=? AND kind='unpack'", (sha,))
+    assert job
+    state, reason, data = engine.local_task(v, job)
+    try:
+        packed.library()
+    except packed.FormatUnavailable:
+        assert state == "blocked" and reason
+        assert not v.scalar("SELECT 1 FROM acquisition WHERE parent=?", (sha,))
+        return
+    assert state == "done" and data["members"] == 1
+    record = v.one("SELECT * FROM acquisition WHERE parent=?", (sha,))
+    assert record["member"] == "模拟附件/甲.pdf" and record["hash"] == digest(good)
+    rows = json.loads(v.file("manifests/members-" + sha + ".json").read_text("utf8"))["members"]
+    assert {r["state"] for r in rows}.issuperset({"unsafe", "retained", "pdf"})
+    assert archive.unpack(v, sha, cid) == 1
+    assert v.scalar("SELECT count(*) FROM acquisition WHERE parent=?", (sha,)) == 1
+    assert v.scalar("SELECT count(*) FROM quarantine WHERE hash=?", (sha,)) == 1
+    assert not list(v.home.rglob("*.exe"))
+    assert not list(v.home.rglob("*.part"))
+    assert not list(v.home.rglob("说明.txt"))
+
+
+def test_A19_damaged_rar_stays_blocked_and_recoverable(v):
+    bad = v.file("cache/未完容器.rar")
+    bad.write_bytes(b"Rar!\x1a\x07\x00truncated")
+    _, sha, _ = add_doc(v, bad, "DEMO", "不完整压缩包", "bundle")
+    job = v.one("SELECT * FROM job WHERE ref=? AND kind='unpack'", (sha,))
+    state, reason, _ = engine.local_task(v, job)
+    assert state == "blocked" and reason
+    assert v.scalar("SELECT count(*) FROM review WHERE category='format' AND hash=?", (sha,)) == 1
+    assert not v.scalar("SELECT 1 FROM acquisition WHERE parent=?", (sha,))
+    assert digest(v.file(archive.object_path(sha, "rar"))) == sha

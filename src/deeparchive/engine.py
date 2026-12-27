@@ -137,7 +137,11 @@ def local_task(v, j, resolver=None):
             {"pages": ev["pages"], "ocr": ev["ocr_pages"], "blocking": ev["blocking"]},
         )
     if kind == "unpack":
-        members = archive.unpack(v, j["ref"], p["candidate"], p.get("depth", 0))
+        try:
+            members = archive.unpack(v, j["ref"], p["candidate"], p.get("depth", 0))
+        except archive.PackedUnavailable as exc:
+            v.issue("format", str(exc), candidate=p["candidate"], sha=j["ref"])
+            return "blocked", str(exc), {"container": j["ref"]}
         return "done", None, {"members": members}
     if kind == "catalog":
         added = catalog.parse_catalog(v, j["ref"], term)
