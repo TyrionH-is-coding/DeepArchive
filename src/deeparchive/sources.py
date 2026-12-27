@@ -40,6 +40,18 @@ def in_scope(label, page_title=""):
     return bool(RESOURCE.search(name) and not EXCLUDE.search(name))
 
 
+def selection_table(p, url, label, page_title):
+    return (
+        p["level"] == "city"
+        and p["adapter"] == "portal"
+        and ext(url) in ("docx", "xlsx")
+        and re.search(
+            r"(?:教材|教学用书|教科书).{0,12}选用(?:结果|清单|公示)",
+            re.sub(r"\s+", "", label + " " + (page_title or "")),
+        )
+    )
+
+
 BOOKS = re.compile(
     r"教材|教科书|教学用书|教参|课程标准|电子课本|课标|教学指南|教材选用|学科教学|中考.*(?:试题|答案|评分)|高考.*(?:试题|答案|评分)"
 )
@@ -223,8 +235,9 @@ def offer(v, p, url, title, term, *, snap=None, page="", detail=None, kind=None,
         detail=detail,
         state="located" if permitted else "restricted",
     )
-    if music:
-        v.update("candidate", cid, error="音乐或乐谱资源仅登记书目")
+    if not permitted:
+        reason = "音乐或乐谱资源仅登记书目" if music else p.get("access_note") or "仅登记公开书目"
+        v.update("candidate", cid, error=reason, next_check=now(days=p.get("days", 7)))
     if permitted:
         extension = ext(url)
         priority = (
@@ -327,11 +340,13 @@ def extract(p, url, body):
     title = plain(soup.title) or plain(soup.find("h1"))
     text = plain(soup)
     if re.search(
-        r"验证码|安全验证|访问过于频繁|验证您是人类|需要登录后|请输入密码", title or text[:150]
+        r"验证码|安全验证|云防护|访问过于频繁|验证您是人类|需要登录后|请输入密码", title or text[:150]
     ):
         raise PermissionError("访问受限或需要验证")
     if p["adapter"] in ("ecnu", "moe", "jn", "lesson") and p["title"] not in re.sub(r"\s+", "", text):
         raise ValueError("标题或发布机构变化，已保留证据")
+    if p.get("check_title") and p["check_title"] not in re.sub(r"\s+", "", text):
+        raise ValueError("公示标题与预期不符，保留快照待核")
     info = {"title": title, "agency": p["agency"], "links": [], "nav": [], "external": []}
     for name, pat in (
         ("doc_no", r"[\u4e00-\u9fa5]{2,10}〔\d{4}〕\d+号"),
@@ -350,7 +365,7 @@ def extract(p, url, body):
         if num:
             info["isbn"] = re.sub(r"\D", "", num[0])
         info["details"] = text[:1800]
-    if p["adapter"] in ("notice", "sh", "viewer", "portal", "index", "xsc"):
+    if p["adapter"] in ("notice", "sh", "viewer", "portal", "index", "xsc", "bulletin", "adoption"):
         info["excerpt"] = text[:3000]
     if p["adapter"] == "xsc" and "/Resource/show/" in urlsplit(url).path:
         name = re.search(r"资源名称[：:]\s*(.+?)\s+资源(?:年级|作者|学科)[：:]", text)
@@ -477,6 +492,32 @@ def extract(p, url, body):
                 continue
             label, kind, category, group = teaching[id(a)]
             detail.update(section=category, group=group, anchor=label, download_title=a.get("title"))
+        elif p["adapter"] == "science_support":
+            card = a.find_parent(class_="databox")
+            if (
+                not card
+                or extension not in {"pdf", "ppt", "pptx", "doc", "docx"}
+                or a.has_attr("onclick")
+            ):
+                continue
+            label = plain(card.find("h4"))
+            if not label or "资源上传：科学出版社" not in plain(card.find("h5")):
+                continue
+            kind = (
+                "slides"
+                if extension in ("ppt", "pptx")
+                else "guidance"
+                if "教学设计" in label
+                else "exercise"
+            )
+            detail.update(section=title, anchor=label)
+        elif p["adapter"] == "college_books":
+            if p["access"] != "metadata_only" or not urlsplit(target).path.endswith("/download.jsp"):
+                continue
+            if not re.search("年级|[上下]册|必修|选修|高中|小学|初中|教材|电子课本", label + title):
+                continue
+            detail["section"] = title
+            kind = classify(label, "student")
         elif p["adapter"] == "science_books":
             if p["agency"] not in title or p["title"] not in re.sub(r"\s+", "", text):
                 raise ValueError("出版单位或栏目变化")
@@ -523,6 +564,14 @@ def extract(p, url, body):
         elif p["adapter"] == "moe":
             detail["note"] = plain(a.parent)
             kind = "bundle" if extension == "zip" else classify(label, "other")
+        elif p["adapter"] == "adoption":
+            if extension not in ("pdf", "docx", "xlsx", "xls", "zip", "doc", "csv") or EXCLUDE.search(
+                label
+            ):
+                continue
+            if re.fullmatch(r"(?:附件|附件下载|[a-fA-F0-9_-]{12,})(?:\.\w+)?", label):
+                label = p["title"] + " · " + label
+            kind = "catalog"
         elif p["adapter"] == "sh":
             kind = "catalog"
         elif p["adapter"] == "exam":
@@ -553,7 +602,12 @@ def extract(p, url, body):
                 continue
             if p["adapter"] == "notice" and "教辅" in p["title"]:
                 kind = "catalog"
-            if kind == "other" and "目录" in title and re.search("教学用书|教科书|教辅|教材", title):
+            if selection_table(p, target, label, title):
+                kind = "catalog"
+                detail["selection"] = True
+                if "选用" not in label:
+                    label = title.split("_")[0] + " · " + label
+            elif kind == "other" and "目录" in title and re.search("教学用书|教科书|教辅|教材", title):
                 kind = "catalog"
                 label = title + " · " + label
         seen.add(target)
@@ -641,9 +695,14 @@ def save_page(v, p, url, r, term, parent=None, depth=0):
                     priority=5,
                     parent=parent,
                 )
-    if p["adapter"] in {"moe", "ecnu", "lesson", "teaching_sets", "science_books"} and (
-        not urls or len(urls) < len(prev_urls) * 0.8
-    ):
+    if p["adapter"] in {
+        "moe",
+        "ecnu",
+        "lesson",
+        "teaching_sets",
+        "science_books",
+        "science_support",
+    } and (not urls or len(urls) < len(prev_urls) * 0.8):
         v.issue(
             "index",
             "附件数骤减，保留旧索引",
@@ -709,6 +768,7 @@ def save_page(v, p, url, r, term, parent=None, depth=0):
         "publisher",
         "index",
         "xsc",
+        "college_books",
         "standards",
     }:
         for label, target in info["nav"][: p.get("pages", 8)]:
@@ -775,6 +835,28 @@ def reconcile_scope(v):
             v.event("book.reclassified", c["id"], kind_name=kind)
             v.setmeta("rematch", 1)
             count += 1
+    for row in v.all("""SELECT c.id,c.kind,c.role,c.term,c.title,c.source_id,c.url,c.detail,
+             p.title parent_title,ac.hash,ac.snapshot_id FROM candidate c
+             JOIN source s ON c.source_id=s.id JOIN acquisition ac ON ac.candidate_id=c.id
+             LEFT JOIN snapshot p ON p.id=c.snapshot_id
+             WHERE s.adapter='portal' AND s.level='city' AND c.role NOT IN ('catalog','excluded')"""):
+        p = policy_for(v, row["source_id"])
+        if not selection_table(p, row["url"], row["title"], row["parent_title"]):
+            continue
+        detail = parse(row["detail"])
+        detail["selection"] = True
+        v.update("candidate", row["id"], kind="catalog", role="catalog", detail=dump(detail))
+        v.sql("UPDATE acquisition SET role='catalog' WHERE candidate_id=?", (row["id"],))
+        v.enqueue(
+            "catalog",
+            row["term"],
+            row["snapshot_id"],
+            {"candidate": row["id"], "hash": row["hash"]},
+            source=row["source_id"],
+            priority=3,
+        )
+        v.event("catalog.reclassified", row["id"], before=row["kind"], title=row["title"])
+        count += 1
     for row in v.all("""SELECT c.id,c.kind,c.role,c.term,c.title,c.source_id,ac.hash,ac.snapshot_id
              FROM candidate c JOIN source s ON c.source_id=s.id JOIN acquisition ac ON ac.candidate_id=c.id
              WHERE s.adapter='history' AND c.role!='excluded'"""):

@@ -16,12 +16,56 @@ import pymupdf as fitz
 
 from . import packed
 from .fetch import Response
-from .sources import EXT, candidate, classify, ext, policy_for, role_for, snapshot
+from .sources import EXT, candidate, classify, ext, plain, policy_for, role_for, snapshot, soup_of
 from .storage import MIB, ConfigurationError, Pause, append, atomic, digest, dump, now, parse, uid
 
 
 class InvalidAsset(ValueError):
     pass
+
+
+class RestrictedAsset(InvalidAsset):
+    """保留服务器返回的访问限制页，但不能当作正文或普通格式错误。"""
+
+
+def restriction(path):
+    with path.open("rb") as f:
+        sample = f.read(64 * 1024)
+    message = plain(soup_of(sample))[:450]
+    for pattern, reason in (
+        ("验证码|验证您是人类|安全验证", "需要验证码"),
+        ("云防护|访问过于频繁|访问被拒绝", "网站访问防护"),
+        ("请先登录|登录后下载|需要登录", "需要登录"),
+        ("购买后下载|付费后下载", "需要付费"),
+    ):
+        if re.search(pattern, message):
+            return f"返回 HTML，{reason}，未取得附件"
+
+
+def reconcile_restrictions(v):
+    """按隔离记录重新识别限制页，不改写原响应和历次访问结果。"""
+    for row in v.all("""SELECT q.id,q.path,q.hash,c.id cid,c.source_id FROM quarantine q
+                JOIN candidate c ON c.id=q.candidate_id WHERE q.reason='返回 HTML，未取得附件'
+                AND c.state='quarantine' AND q.path IS NOT NULL AND q.id=(
+                SELECT id FROM quarantine WHERE candidate_id=c.id ORDER BY at DESC LIMIT 1)"""):
+        path = v.file(row["path"])
+        if not path.is_file() or digest(path) != row["hash"]:
+            continue
+        reason = restriction(path)
+        if reason:
+            v.update("candidate", row["cid"], state="restricted", error=reason)
+            v.sql(
+                """UPDATE job SET state='restricted',error=? WHERE ref=? AND kind IN ('download','media')
+                     AND state='quarantine'""",
+                (reason, row["cid"]),
+            )
+            v.event(
+                "restriction.identified",
+                row["cid"],
+                reason=reason,
+                quarantine=row["id"],
+                source=row["source_id"],
+            )
 
 
 class PackedUnavailable(ValueError):
@@ -34,6 +78,9 @@ def inspect_file(path, hint=""):
         f.seek(max(0, path.stat().st_size - 4096))
         end = f.read()
     if re.search(rb"(?i)<(?:!doctype\s+html|html|body|script)\b", head[:220]):
+        reason = restriction(path)
+        if reason:
+            raise RestrictedAsset(reason)
         raise InvalidAsset("返回 HTML，未取得附件")
     if head.lstrip().startswith(b"\x25PDF-"):
         if b"%%EOF" not in end:
@@ -241,6 +288,10 @@ def store(
 
         after_store(v, c, sha)
     if fmt == "pdf":
+        if acquired.rowcount and before and before.get("evidence"):
+            # An earlier job for the same bytes and site may already be complete.
+            # Refresh provenance and matching without re-reading the same PDF.
+            v.setmeta("rematch", 1)
         v.enqueue("analyze", c["term"], sha, {"candidate": cid}, source=c["source_id"], priority=3)
     if c["kind"] == "catalog" and fmt in ("pdf", "docx", "xls", "xlsx", "csv"):
         v.enqueue(

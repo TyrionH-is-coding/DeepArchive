@@ -14,6 +14,8 @@ import pymupdf as fitz
 import xlrd
 from defusedxml.ElementTree import iterparse
 from docx import Document
+from docx.table import Table
+from docx.text.paragraph import Paragraph
 from openpyxl.utils.cell import range_boundaries
 
 from .sources import soup_of
@@ -44,6 +46,7 @@ ALIASES = {
         "书名",
         "名称",
         "教材名称",
+        "教材名",
         "书目名称",
         "用书名称",
         "课本名称",
@@ -209,17 +212,32 @@ def school_rows(path):
             )
 
 
-def _merges(path, sheet):
-    """读取明确标注的纵向合并，保留空单元格原貌。"""
+def _sheet_layout(path, sheet):
+    """定位实际内容末行。格式刷可能把空行延伸到工作表最后一行。"""
     ranges = {}
+    last = number = 0
+    container = None
     with zipfile.ZipFile(path) as z, z.open(sheet._worksheet_path) as xml:
-        for _, element in iterparse(xml, events=("end",)):
-            if element.tag.endswith("}mergeCell"):
+        for event, element in iterparse(xml, events=("start", "end")):
+            tag = element.tag.rsplit("}", 1)[-1]
+            if event == "start":
+                if tag == "sheetData":
+                    container = element
+                elif tag == "row":
+                    number = int(element.get("r", number + 1))
+                continue
+            if tag == "mergeCell":
                 a, b, c, d = range_boundaries(element.attrib["ref"])
                 if a == c and d > b:
                     ranges[(b, a - 1)] = d
+            elif tag in {"v", "is", "f"} and container is not None:
+                last = max(last, number)
+            elif tag == "row" and container is not None:
+                container.clear()
+            elif tag == "sheetData":
+                container = None
             element.clear()
-    return ranges
+    return ranges, last
 
 
 def xlsx_rows(path):
@@ -228,9 +246,11 @@ def xlsx_rows(path):
         for sheet in book:
             if (sheet.max_column or 1) > 1000:
                 raise ValueError("表格列数异常")
-            ranges = _merges(path, sheet)
+            ranges, last = _sheet_layout(path, sheet)
+            if not last:
+                continue
             spans = {}
-            for n, cells in enumerate(sheet.iter_rows(values_only=True), 1):
+            for n, cells in enumerate(sheet.iter_rows(max_row=last, values_only=True), 1):
                 for j, x in enumerate(cells):
                     if (n, j) in ranges:
                         spans[j] = (ranges[n, j], x)
@@ -267,17 +287,31 @@ def xls_rows(path):
         book.release_resources()
 
 
-def docx_rows(path):
-    for t, table in enumerate(Document(path).tables, 1):
+def docx_rows(path, *, with_sections=False):
+    heading = ""
+    t = 0
+    for table in Document(path).iter_inner_content():
+        if isinstance(table, Paragraph):
+            line = re.sub(r"\s+", "", table.text)
+            if with_sections and len(line) <= 100 and re.search("目录|清单|选用结果", line):
+                heading = line
+            continue
+        if not isinstance(table, Table):
+            continue
+        t += 1
         above = set()
         for n, row in enumerate(table.rows, 1):
             cells = []
             current = set()
+            inherited = {}
             for cell in row.cells:
+                if cell._tc in above and cell._tc not in current:
+                    inherited[len(cells)] = cell.text
                 cells.append(None if cell._tc in current | above else cell.text)
                 current.add(cell._tc)
             above = current
-            yield Row(cells, 1, f"table{t}", n)
+            yield Row(cells, 1, f"table{t}", n, section=heading, merged=inherited)
+        heading = ""
 
 
 def csv_rows(path):

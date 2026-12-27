@@ -56,6 +56,15 @@ def publisher_ledger(v):
     rows = {r["name"]: r for r in v.all("SELECT * FROM publisher ORDER BY name")}
     result = {}
     for name, row in rows.items():
+        if not row["source_id"] and not row["url"] and name.count("出版社") >= 2:
+            parts = re.split(r"(?<=出版社)(?=[一-鿿]+出版社)", name)
+            if len(parts) > 1 and all(pubname(part) in rows for part in parts):
+                for part in parts:
+                    unit_name = pubname(part)
+                    result.setdefault(unit_name, {**rows[unit_name], "aliases": {}})["aliases"][name] = (
+                        row["basis"]
+                    )
+                continue
         canonical = pubname(name)
         if canonical not in rows or row["source_id"] or row["url"]:
             canonical = name
@@ -67,6 +76,39 @@ def publisher_ledger(v):
         config = publishers().get(norm(name), {})
         row["website_basis"] = config.get("evidence") if config.get("entry") == row["url"] else None
         yield row
+
+
+def catalog_ledger(v, term=None):
+    """同一辖区同层级同表的镜像不重复算行数，保留各下载入口。"""
+    grouped = {}
+    for r in v.all(
+        """SELECT c.*,s.hash,s.source_id,s.url,s.title,so.region,so.level
+           FROM catalog c JOIN snapshot s ON c.snapshot_id=s.id JOIN source so ON so.id=s.source_id
+           WHERE c.kind NOT IN ('publication','superseded') AND (? IS NULL OR c.term=?)
+           ORDER BY c.term DESC,so.region,c.scope,s.source_id""",
+        (term, term),
+    ):
+        ident = (
+            r["term"],
+            r["kind"],
+            r["region"],
+            r["level"],
+            r["scope"],
+            r["hash"] or r["snapshot_id"],
+        )
+        book = grouped.setdefault(ident, {**r, "provenance": []})
+        book["provenance"].append({k: r[k] for k in ("id", "snapshot_id", "source_id", "title", "url")})
+        if any(book[k] != r[k] for k in ("parsed", "pending", "excluded")):
+            book["state"] = "partial"
+            book["issue"] = "同一原件的多次解析计数不同，按较保守的行数待复核"
+            book["parsed"] = min(book["parsed"] or 0, r["parsed"] or 0)
+            book["pending"] = max(book["pending"] or 0, r["pending"] or 0)
+        elif r["state"] != "complete":
+            book["state"] = "partial"
+            book["issue"] = book.get("issue") or r.get("issue")
+    for r in grouped.values():
+        r["observed"] = sum(r[k] or 0 for k in ("parsed", "pending", "excluded"))
+        yield r
 
 
 def grade_num(x):
@@ -442,13 +484,33 @@ def parse_catalog(v, snap, term, *, template=False, rows=None, certified=False):
         term = f"{period[1]}-" + ("spring" if period[2] == "春" else "autumn") if period else "unknown"
     if s["source_term"] not in (None, "unknown", "historical", ""):
         term = s["source_term"]
+    elif policy.get("unassigned_term"):
+        term = "unknown"
+    selection = policy.get("selection") or (
+        s["adapter"] == "portal"
+        and v.scalar(
+            """SELECT 1 FROM acquisition a JOIN candidate c ON c.id=a.candidate_id
+           WHERE a.snapshot_id=? AND json_extract(c.detail,'$.selection')=1 LIMIT 1""",
+            (snap,),
+        )
+    )
+    if selection:
+        from .selection import attachment_term, selection_rows
+
+        term = attachment_term(v, s)
     if rows is None:
         analysis = parse(v.scalar("SELECT evidence FROM asset WHERE hash=?", (s["hash"],)))
         ocr = analysis.get("sample", {})
-        if s["adapter"] == "school_table" and s["path"].endswith(".html"):
+        if selection and s["path"].lower().endswith((".docx", ".xlsx")):
+            rows = selection_rows(v.file(s["path"]), policy, term)
+        elif s["adapter"] == "school_table" and s["path"].endswith(".html"):
             from .tables import school_rows
 
             rows = school_rows(v.file(s["path"]))
+        elif s["adapter"] == "bulletin" and s["path"].endswith(".html"):
+            from .bulletins import bulletin_rows
+
+            rows = bulletin_rows(v.file(s["path"]), policy)
         elif s["adapter"] == "publisher" and s["path"].endswith(".xlsx") and not trade:
             rows = publisher_rows(v.file(s["path"]), policy)
         else:
@@ -469,6 +531,10 @@ def parse_catalog(v, snap, term, *, template=False, rows=None, certified=False):
             groups[label] = catalog_id(v, snap, term, "template" if template else "catalog", label)
         cat = groups[label]
         raw = row.data
+        if policy.get("provisional"):
+            raw["counted"] = 0
+            if policy.get("local_course"):
+                raw["scope"] = "local_course"
         if trade:
             if (
                 not raw.get("title_raw")
@@ -551,6 +617,7 @@ def parse_catalog(v, snap, term, *, template=False, rows=None, certified=False):
         if (
             not template
             and s["adapter"] in {"portal", "index", "publisher", "notice"}
+            and not selection
             and not policy.get("scope_verified")
             and not (trade and raw.get("isbn") and isbn_valid(raw["isbn"]))
         ):

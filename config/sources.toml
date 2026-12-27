@@ -239,9 +239,9 @@ level = "school"
 region = "河南"
 term = "2025-autumn"
 url = "https://www.xxgc.edu.cn/fll/info/1088/5147.htm"
-extra = []
+extra = ["https://www.xxgc.edu.cn/fll/info/1088/5148.htm"]
 adapter = "standards"
-title = "义务教育英语课程标准日常修订版"
+title = "义务教育及普通高中英语课程标准日常修订版"
 access = "direct_file"
 allow = ["www.xxgc.edu.cn/fll/info/","www.xxgc.edu.cn/system/_content/download.jsp"]
 days = 7
@@ -1075,3 +1075,353 @@ depth = 0
 kind = "student"
 book_index = true
 proof = "https://m.thepaper.cn/newsDetail_forward_6003976"
+
+[[source]]
+id = "SH-BS"
+selection = true
+scope_verified = true
+agency = "上海市宝山区教育局"
+level = "city"
+region = "上海宝山"
+term = "2026-autumn"
+url = "https://xxgk.shbsq.gov.cn/article.html?infoid=ba575020-9cd8-4fd8-a403-dd0c202d74d7"
+extra = []
+adapter = "adoption"
+title = "宝山区2026年秋季中小学教学用书选用结果"
+access = "direct_file"
+allow = ["xxgk.shbsq.gov.cn/article.html","xxgk.shbsq.gov.cn/BigFileUpLoadStorage/temp/2026-05-25/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+check_title = "宝山区2026年秋季中小学教学用书选用结果"
+
+[[source]]
+id = "GD-ST"
+agency = "汕头市教育局"
+level = "city"
+region = "广东汕头"
+term = "unknown"
+url = "https://www.shantou.gov.cn/edu/ymys/tzgg/content/post_2591117.html"
+extra = []
+adapter = "bulletin"
+title = "汕头市义务教育阶段创新教育课程教材选用结果公示"
+access = "direct_file"
+allow = ["www.shantou.gov.cn/edu/ymys/tzgg/content/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+local_course = true
+unassigned_term = true
+check_title = "创新教育课程教材选用结果"
+html_table = true
+
+[[source]]
+id = "HA-XC"
+agency = "许昌市教育局"
+level = "city"
+region = "河南许昌"
+term = "unknown"
+url = "https://jyj.xuchang.gov.cn/tzgg/20261105/a5c0c0f5-b14f-44b0-8ae7-111084d54f8e.html"
+extra = []
+adapter = "adoption"
+title = "义务教育地方课程教材和国家课程地方配套教材拟选用结果"
+access = "direct_file"
+allow = ["jyj.xuchang.gov.cn/tzgg/20261105/","jyj.xuchang.gov.cn/uploadfile/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+local_course = true
+unassigned_term = true
+check_title = "地方配套教材选用结果"
+
+[[source]]
+id = "HA-ZK"
+agency = "周口市教育体育局"
+level = "city"
+region = "河南周口"
+term = "unknown"
+url = "https://jtj.zhoukou.gov.cn/sitesources/jtj/page_pc/dtyw/sjgg/article8e04ac9d5d8746ed867e114c15531f24.html"
+extra = []
+adapter = "adoption"
+title = "义务教育地方课程教材和国家课程地方配套教材拟选用结果"
+access = "direct_file"
+allow = ["jtj.zhoukou.gov.cn/sitesources/jtj/page_pc/dtyw/sjgg/","jtj.zhoukou.gov.cn/sitesources/jtj/upload/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+local_course = true
+unassigned_term = true
+check_title = "地方配套教材拟选用结果"
+
+[[source]]
+id = "HA-PDS"
+agency = "平顶山市教育体育局"
+level = "city"
+region = "河南平顶山"
+term = "unknown"
+url = "https://jtj.pds.gov.cn/contents/18291/760063.html"
+extra = []
+adapter = "adoption"
+title = "2026年义务教育地方课程教材和国家课程地方配套教材拟选用结果"
+access = "direct_file"
+allow = ["jtj.pds.gov.cn/contents/18291/","jtj.pds.gov.cn/upload/files/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+local_course = true
+unassigned_term = true
+check_title = "地方配套教材"
+
+[[source]]
+id = "QZ-FZ"
+agency = "泉州市丰泽区教育局"
+level = "city"
+region = "泉州丰泽"
+term = "2026-autumn"
+url = "https://www.qzfz.gov.cn/zwgk/zdgkxx/jyxx/jydd/202608/t20260807_3317287.htm"
+extra = []
+adapter = "bulletin"
+title = "2026年秋季中小学进校教辅征订目录"
+access = "direct_file"
+allow = ["www.qzfz.gov.cn/zwgk/zdgkxx/jyxx/jydd/202608/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+html_table = true
+check_title = "丰泽区教育局关于公布2026年秋季中小学进校教辅征订目录"
+
+[[source]]
+id = "YZ-PRICE"
+agency = "永州市发展和改革委员会转载湖南省定价通知"
+level = "city"
+region = "湖南"
+term = "2025-autumn"
+url = "https://fgw.yzcity.gov.cn/fgw/031005/202509/820220824b5e42d2bd0511558b8de68b.shtml"
+extra = []
+adapter = "bulletin"
+title = "湖南省2025年秋季中小学教科书价格表"
+access = "direct_file"
+allow = ["fgw.yzcity.gov.cn/fgw/031005/202509/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+html_table = true
+price_table = true
+check_title = "关于核定2025年秋季中小学教科书价格的通知"
+
+[[source]]
+id = "JN-SG"
+agency = "济南舜耕中学"
+level = "school"
+region = "济南"
+term = "2026-autumn"
+url = "https://qsy.jinan.gov.cn/col/col6263/jyjx/jcjf/art/2026/art_5720a38cec0a4dad8334a5b88a9334ff.html"
+extra = []
+adapter = "bulletin"
+title = "济南舜耕中学2026年秋季用书表"
+access = "direct_file"
+allow = ["qsy.jinan.gov.cn/col/col6263/jyjx/jcjf/art/2026/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+html_table = true
+check_title = "济南舜耕中学2026年秋季教材"
+
+[[source]]
+id = "YT-ZNL"
+agency = "烟台市芝罘区支农里小学"
+level = "school"
+region = "烟台芝罘"
+term = "2026-autumn"
+url = "https://www.yantai.gov.cn/col/col87549/art/2026/art_3c0b549205bf44ca87e30343e09d8c22.html"
+extra = []
+adapter = "school_table"
+title = "烟台市芝罘区支农里小学2026秋季教科书和教辅选用目录"
+access = "direct_file"
+allow = ["www.yantai.gov.cn/col/col87549/art/2026/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+html_table = true
+check_title = "支农里小学2026秋季教科书"
+
+[[source]]
+id = "SZ-GZY"
+agency = "深圳中学高中园"
+level = "school"
+region = "深圳"
+term = "2026-autumn"
+url = "https://www.szzxgzy.net/overview/public/%E6%B7%B1%E5%9C%B3%E4%B8%AD%E5%AD%A6%E9%AB%98%E4%B8%AD%E5%9B%AD2026-2027%E5%AD%A6%E5%B9%B4%E7%AC%AC%E4%B8%80%E5%AD%A6%E6%9C%9F%E6%95%99%E8%BE%85%E8%B5%84%E6%96%99%E5%BE%81%E8%AE%A2%E4%BF%A1%E6%81%AF/"
+extra = []
+adapter = "bulletin"
+title = "深圳中学高中园2026-2027学年第一学期教辅资料征订信息公示"
+access = "direct_file"
+allow = ["www.szzxgzy.net/overview/public/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+html_table = true
+check_title = "第一学期教辅资料征订信息公示"
+
+[[source]]
+id = "QD-FHD"
+agency = "青岛西海岸新区凤凰岛初级中学"
+level = "school"
+region = "青岛西海岸"
+term = "2026-autumn"
+url = "https://www.xihaian.gov.cn/ztzl/sydw/jyjx/cz/fhdzx/jxky/202608/t20260831_10717913.shtml"
+extra = []
+adapter = "adoption"
+title = "青岛西海岸新区2026年秋季中小学教辅材料推荐选用目录"
+access = "direct_file"
+allow = ["www.xihaian.gov.cn/ztzl/sydw/jyjx/cz/fhdzx/jxky/202608/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+check_title = "青岛西海岸新区2026年秋季中小学教辅材料推荐选用目录"
+
+[[source]]
+id = "HL-JGDQ"
+agency = "加格达奇区教育局"
+level = "city"
+region = "加格达奇"
+term = "2026-autumn"
+url = "https://www.jgdq.gov.cn/jgdq/c100808/202607/c13_340733.shtml"
+extra = []
+adapter = "notice"
+title = "2026年秋季开学教辅材料选用结果的公示"
+access = "direct_file"
+allow = ["www.jgdq.gov.cn/jgdq/c100808/202607/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+
+[[source]]
+id = "CQ-PRICE-2"
+agency = "重庆市发展和改革委员会"
+level = "province"
+region = "重庆"
+term = "2026-autumn"
+url = "https://www.fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202608/t20260810_15914211.html"
+extra = []
+adapter = "adoption"
+title = "重庆市2026年秋季第二批中小学教材零售价格"
+access = "direct_file"
+allow = ["www.fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202608/","fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202608/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+price_table = true
+
+[[source]]
+id = "CQ-PRICE-3"
+agency = "重庆市发展和改革委员会"
+level = "province"
+region = "重庆"
+term = "2026-autumn"
+url = "https://www.fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202608/t20260824_15970711.html"
+extra = []
+adapter = "adoption"
+title = "重庆市2026年秋季第三批中小学教材零售价格"
+access = "direct_file"
+allow = ["www.fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202608/","fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202608/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+price_table = true
+
+[[source]]
+id = "MYNU-ED"
+agency = "绵阳师范学院教师教育学院"
+level = "school"
+region = "四川绵阳"
+term = "unknown"
+url = "https://jsjy.mtc.edu.cn/jyzy/zxxdzjc/yw.htm"
+extra = ["https://jsjy.mtc.edu.cn/jyzy/zxxdzjc/sx.htm","https://jsjy.mtc.edu.cn/jyzy/zxxdzjc/yy.htm","https://jsjy.mtc.edu.cn/jyzy/zxxdzjc/zz.htm","https://jsjy.mtc.edu.cn/jyzy/zxxdzjc/wl.htm","https://jsjy.mtc.edu.cn/jyzy/zxxdzjc/hx.htm","https://jsjy.mtc.edu.cn/jyzy/zxxdzjc/kx.htm","https://jsjy.mtc.edu.cn/jyzy/zxxdzjc/ms.htm","https://jsjy.mtc.edu.cn/jyzy/zxxdzjc/ls.htm","https://jsjy.mtc.edu.cn/jyzy/zxxdzjc/sw.htm","https://jsjy.mtc.edu.cn/jyzy/zxxdzjc/dl.htm","https://jsjy.mtc.edu.cn/jyzy/zxxdzjc/ty1.htm","https://jsjy.mtc.edu.cn/jyzy/zxxdzjc/xljk.htm","https://jsjy.mtc.edu.cn/jyzy/zxxdzjc/xxjs.htm","https://jsjy.mtc.edu.cn/jyzy/zxxdzjc/tyjs.htm"]
+adapter = "college_books"
+title = "中小学电子教材栏目"
+access = "metadata_only"
+allow = ["jsjy.mtc.edu.cn/jyzy/zxxdzjc/","jsjy.mtc.edu.cn/info/","jsjy.mtc.edu.cn/system/_content/download.jsp"]
+days = 30
+validation = "runtime"
+pages = 24
+depth = 1
+access_note = "附件入口抽检显示需要验证码，仅登记公开标题和来源，不请求其余附件"
+nav_paths = ["/info/"]
+
+[[source]]
+id = "KX-P1"
+agency = "科学出版社"
+level = "publisher"
+region = "全国"
+term = "unknown"
+url = "https://kxbjc.k12.sciencereading.cn/hx/jczy_hx/jszy/"
+extra = ["https://kxbjc.k12.sciencereading.cn/hx/jczy_hx/xszy/","https://kxbjc.k12.sciencereading.cn/tyjk/jczy/lszy/","https://kxbjc.k12.sciencereading.cn/tyjk/jczy/xszy/"]
+adapter = "science_support"
+title = "教材资源教师与学生配套资料"
+access = "direct_file"
+allow = ["kxbjc.k12.sciencereading.cn/hx/jczy_hx/","kxbjc.k12.sciencereading.cn/tyjk/jczy/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+check_title = "科学版基础教育教材网"
+
+[[source]]
+id = "KX-CHEM-1"
+agency = "科学出版社"
+level = "publisher"
+region = "全国"
+term = "unknown"
+url = "https://kxbjc.k12.sciencereading.cn/hx/szjc/dzjc/202408/t20240801_230978.html"
+extra = []
+adapter = "viewer"
+title = "义务教育教科书 化学 九年级上册"
+access = "viewer_only"
+allow = ["kxbjc.k12.sciencereading.cn/hx/szjc/dzjc/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "KX-CHEM-2"
+agency = "科学出版社"
+level = "publisher"
+region = "全国"
+term = "unknown"
+url = "https://kxbjc.k12.sciencereading.cn/hx/szjc/dzjc/202408/t20240801_230979.html"
+extra = []
+adapter = "viewer"
+title = "义务教育教科书 化学 九年级下册"
+access = "viewer_only"
+allow = ["kxbjc.k12.sciencereading.cn/hx/szjc/dzjc/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0

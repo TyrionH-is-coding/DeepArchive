@@ -52,3 +52,9 @@ $da = '.\.venv\Scripts\deeparchive.exe'
 导出目标须是新目录。`inventory.jsonl` 每行带 `schema_version` 和 `record`。`item` 行含证据、文件、版本、待办与关系，其他行的 `value` 保存相关审计记录。参照 [单行 schema](../schemas/inventory.json)。历史与增量以稳定 ID、事件序号去重。CSV 使用 UTF-8 BOM，数字型长代码和前导零加零宽字符，可能触发公式的字段加引号前缀。程序读原值优先使用 JSONL。
 
 匿名摘要仅在显式执行 `export --public-summary` 时生成到仓库 `public/coverage-summary.json`。它限于版本、日期、学期、类型及地区计数和分母是否完整。生成不会触发上传。切勿提交私有导出、报告或原始数据。
+
+## 核对公示表及版本
+
+`reports/latest/catalogs.csv` 按学期、辖区、层级、目录类型、表标题和来源哈希归并。相同附件从多处取得时，`provenance` 保留每个来源和快照 ID。逻辑行 `observed` 等于 `parsed`、`pending`、`excluded` 之和。缺少独立表数依据时 `expected` 留空。解析结果互相矛盾时保留较少的已解析数和较多的待核数，标注 `partial`。在 `inventory.jsonl` 按目录 ID 和行定位符回查单元格。选用通知与目录齐全是两个独立判断。
+
+必修、选择性必修和选修分别比较课程类型及完整模块编号。出版社标明的旧版和新版分别保留。旧规则产生的自动近似配对在发现课程冲突后退出候选，原关联、排除理由和变更记录保留。自动清理不会覆盖人工复核。版权页列出多次版次时需按本次印刷核对，不以最早版次代填。

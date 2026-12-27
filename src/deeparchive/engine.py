@@ -8,7 +8,7 @@ from logging.handlers import RotatingFileHandler
 
 from . import archive, backup, catalog, jobs, review, sources, survey, verify
 from .ingest import ingest
-from .resolve import Resolver, admit_url, local_results, plan_search, product_pages
+from .resolve import Resolver, admit_url, local_results, plan_search, product_pages, reconcile_near
 from .storage import ConfigurationError, Pause, atomic, dump, key, now, parse, space, uid
 
 log = logging.getLogger("archive")
@@ -355,6 +355,7 @@ def pipeline(
         try:
             v.room()
             stats["recovered"] = archive.recover(v)
+            archive.reconcile_restrictions(v)
             sources.reconcile_scope(v)
             stats["inbox"] = ingest(v, v.file("inbox"), term)
             if op == "run" and (offline or v.meta("last_scan", "") < now(days=-30)):
@@ -417,6 +418,7 @@ def pipeline(
             else:
                 local_queue(v, term, LOCAL, batch, hook, True)
             rematch(v)
+            reconcile_near(v)
             if not only_catalog and not offline and op != "discover":
                 survey.schedule_all_gaps(v, term)
                 stats["searches"] = local_queue(v, term, RESOLVE, batch, hook, True)

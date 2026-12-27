@@ -115,6 +115,10 @@ def plan_regions(v, term):
             "REG-" + row["code"],
             proof=row["evidence"],
         )
+    # 已有正式通知时，续跑无需等七天后的入口复查才展开地市。
+    for item in v.all("SELECT * FROM survey WHERE term=? AND layer='province'", (term,)):
+        for d in documented_delegates(v, item):
+            add_delegate(v, item, d)
     for stage in STAGES:
         v.enqueue(
             "national_catalog",
@@ -294,7 +298,7 @@ def evaluate_region(v, j):
             ):
                 delegated.append(s["id"])
     attachments = v.all(
-        """SELECT DISTINCT s.id, s.title, c.state, c.parsed, so.id source_id
+        """SELECT DISTINCT s.id, s.title, c.id catalog_id, c.scope, c.state, c.parsed, so.id source_id
         FROM catalog c JOIN snapshot s ON s.id=c.snapshot_id JOIN source so ON so.id=s.source_id
         WHERE so.region=? AND so.level=? AND c.term=? AND c.kind='catalog' AND c.parsed>0""",
         (item["region"], item["layer"], term),
@@ -306,8 +310,8 @@ def evaluate_region(v, j):
             evidence = v.scalar(
                 """SELECT count(*) FROM catalog_row r JOIN catalog c ON c.id=r.catalog_id
               JOIN target_evidence e ON e.row_id=r.id JOIN target t ON t.id=e.target_id JOIN edition ed ON ed.id=t.edition_id
-              WHERE c.snapshot_id=? AND (ed.stage=? OR (?='义务教育' AND ed.stage IN ('小学','初中','义务教育')))""",
-                (a["id"], stage, stage),
+              WHERE c.id=? AND (ed.stage=? OR (?='义务教育' AND ed.stage IN ('小学','初中','义务教育')))""",
+                (a["catalog_id"], stage, stage),
             )
             if evidence:
                 verified.append(a)
@@ -325,31 +329,68 @@ def evaluate_region(v, j):
         if unavailable
         else "无公开入口"
     )
+    children = documented_delegates(v, item)
     proof = {
         "entry": parents[0]["id"],
         "source": item["source_id"],
         "matches": hits,
         "attachments": verified,
-        "delegation": delegated,
+        "delegation": list(dict.fromkeys([*delegated, *(d["snapshot"] for d in children)])),
+        "child_scopes": [d["region"] for d in children],
         "note": "只核到已登记公开入口及其相关分页，未证明完整",
     }
-    if delegated:
+    for d in children:
+        add_delegate(v, item, d)
+    if delegated or children:
         for d in load_delegates(v, item):
-            add_region(
-                v,
-                term,
-                d["region"],
-                d["agency"],
-                d["entry"],
-                "CITY-" + key(d["entry"])[:12],
-                parent=item["id"],
-                stages=[stage],
-                proof=d["basis"],
-            )
+            if d["region"] not in proof["child_scopes"]:
+                add_delegate(v, item, d)
     v.update(
         "survey", item["id"], outcome=result, checked=now(), evidence=dump(proof), next_check=now(days=7)
     )
     return ("done" if verified else "blocked", None if verified else result, proof)
+
+
+def add_delegate(v, item, d):
+    add_region(
+        v,
+        item["term"],
+        d["region"],
+        d["agency"],
+        d["entry"],
+        "CITY-" + key(d["entry"])[:12],
+        parent=item["id"],
+        stages=[item["stage"]],
+        proof={"basis": d["basis"], "parent_snapshot": d.get("snapshot")},
+    )
+
+
+def documented_delegates(v, item):
+    """地域清单只提供待查入口。上级同学期原文实际命中后才纳入任务。"""
+    if item["layer"] != "province":
+        return []
+    term, parent = item["term"], item["region"]
+    rows, notices = [], {}
+    with (RES / "config/delegations.csv").open(encoding="utf-8-sig") as f:
+        for d in csv.DictReader(f):
+            if d["parent"] != parent or d["term"] != term or not d["trigger"].strip():
+                continue
+            sid = d["source_id"]
+            if sid not in notices:
+                notices[sid] = v.one(
+                    """SELECT s.id,s.info FROM snapshot s JOIN source so ON so.id=s.source_id
+                       WHERE so.id=? AND so.level='province' AND so.region=? AND so.term=?
+                       AND s.url=so.url AND s.path LIKE 'snapshots/%'
+                       ORDER BY s.accessed DESC LIMIT 1""",
+                    (sid, parent, term),
+                )
+            notice = notices[sid]
+            if not notice:
+                continue
+            body = re.sub(r"\s+", "", parse(notice["info"]).get("excerpt", ""))
+            if term[:4] in body and d["trigger"] in body:
+                rows.append(dict(d, snapshot=notice["id"]))
+    return rows
 
 
 def load_delegates(v, item):
@@ -360,7 +401,14 @@ def load_delegates(v, item):
         return [
             d
             for d in csv.DictReader(f)
-            if d.get("parent") == item["region"] and d.get("basis") and d.get("entry")
+            if d.get("parent") == item["region"]
+            and d.get("basis")
+            and d.get("entry")
+            and d.get("agency")
+            and d.get("region")
+            and d["region"] != item["region"]
+            and (not d.get("term") or d["term"] == item["term"])
+            and (not d.get("stage") or d["stage"] == item["stage"])
         ]
 
 
@@ -401,8 +449,9 @@ def schedule_all_gaps(v, term):
         )
     schedule_gaps(v, term)
     for historical in v.all(
-        """SELECT DISTINCT term FROM target_evidence WHERE term<>? AND
-        (counted=1 OR layer='school') ORDER BY term DESC""",
+        """SELECT DISTINCT te.term FROM target_evidence te JOIN catalog_row r ON r.id=te.row_id WHERE te.term<>? AND
+        (te.counted=1 OR te.layer='school' OR (te.layer='city' AND json_extract(r.normal,'$.selection')=1))
+        ORDER BY te.term DESC""",
         (term,),
     ):
         schedule_gaps(v, historical["term"])
@@ -412,7 +461,10 @@ def schedule_all_gaps(v, term):
 def schedule_gaps(v, term):
     for target in v.sql(
         """SELECT DISTINCT t.id,t.kind,t.total,e.* FROM target t JOIN edition e ON e.id=t.edition_id
-       JOIN target_evidence te ON t.id=te.target_id WHERE te.term=? AND t.kind NOT IN ('catalog','notice') AND (te.counted=1 OR (t.pending IS NULL AND te.layer='school'))""",
+       JOIN target_evidence te ON t.id=te.target_id JOIN catalog_row r ON r.id=te.row_id
+       WHERE te.term=? AND t.kind NOT IN ('catalog','notice') AND (te.counted=1 OR
+       (t.pending IS NULL AND r.state='parsed' AND (te.layer='school'
+        OR (te.layer='city' AND json_extract(r.normal,'$.selection')=1))))""",
         (term,),
     ):
         query = " ".join(

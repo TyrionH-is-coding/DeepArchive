@@ -247,3 +247,71 @@ def test_in_progress_report_refreshes_shelf_from_same_snapshot(v):
         assert shelf["status"]["library"]["pdf"] == expected_files
         hashes = {f["hash"] for item in shelf["items"] for f in item["files"] if f.get("other_pdf")}
         assert len(hashes) == shelf["status"]["library"]["other_pdf"]
+
+
+def test_A03_bulletins_keep_applied_version_publisher_and_count_separate(tmp_path):
+    from deeparchive.bulletins import bulletin_rows
+
+    path = tmp_path / "征订.html"
+    path.write_text(
+        """<table>
+    <tr><th colspan="8">初中教辅目录</th></tr>
+    <tr><th rowspan="2">征订号</th><th rowspan="2">年级</th><th rowspan="2">教辅名称</th>
+    <th colspan="3">征订数</th><th rowspan="2">出版单位</th><th rowspan="2">版本</th></tr>
+    <tr><th>学生用书</th><th>教师用书</th><th>合计</th></tr>
+    <tr><td>00218</td><td>七年级</td><td>数学同步测评</td><td>3127</td><td>57</td>
+    <td>3184</td><td>星星教育出版社</td><td>示例版</td></tr></table>""",
+        encoding="utf8",
+    )
+    p = {"agency": "星城教育局", "title": "教辅目录"}
+    rows = list(bulletin_rows(path, p))
+    assert len(rows) == 1 and rows[0].cells[5] == "3184"
+    row = rows[0].data
+    assert row["kind"] == "exercise" and row["scope"] == "supplement" and row["counted"] == 0
+    assert row["publisher"] == "星星教育出版社" and row["paired_version"] == "示例版"
+    assert row["code"] == "00218" and "isbn" not in row and "total" not in row
+
+
+def test_A03_bulletin_swapped_headers_require_consistent_column_evidence(tmp_path):
+    from deeparchive.bulletins import bulletin_rows
+
+    path = tmp_path / "使用目录.html"
+    p = {"agency": "星城中学", "title": "使用目录"}
+    header = "<tr><th>书名</th><th>版别</th><th>定价</th><th>年级</th></tr>"
+    lines = "<tr><td>数学</td><td>8.90</td><td>星星教育</td><td>初一</td></tr>" * 3
+    path.write_text("<table>" + header + lines + "</table>", encoding="utf8")
+    result = list(bulletin_rows(path, p))
+    assert len(result) == 3 and result[0].data["publisher"] == "星星教育"
+    assert result[0].data["grade"] == "七年级" and result[0].cells[1] == "8.90"
+    assert (
+        result[0].data["price"] == "8.90"
+        and result[0].data["column_check"] == "price_publisher_reversed"
+    )
+    mixed = lines.replace("<td>8.90</td><td>星星教育</td>", "<td>星星教育</td><td>8.90</td>", 1)
+    path.write_text("<table>" + header + mixed + "</table>", encoding="utf8")
+    result = list(bulletin_rows(path, p))
+    assert not result[0].issue and result[1].issue and result[2].issue
+
+
+def test_A03_docx_carries_only_documented_merged_fields(tmp_path):
+    from docx import Document
+
+    path = tmp_path / "合并表.docx"
+    doc = Document()
+    table = doc.add_table(rows=3, cols=4)
+    for n, items in enumerate(
+        [
+            ["科目", "书名", "出版单位", "征订号"],
+            ["数学", "数学甲", "星星教育出版社", "002"],
+            ["", "数学乙", "", ""],
+        ]
+    ):
+        for col, val in enumerate(items):
+            table.cell(n, col).text = val
+    for j in (0, 2, 3):
+        table.cell(1, j).merge(table.cell(2, j))
+    doc.save(path)
+    rows = list(tables.parse_file(path))
+    assert len(rows) == 2
+    assert rows[-1].data["publisher"] == "星星教育出版社" and rows[-1].data["subject"] == "数学"
+    assert rows[-1].data.get("code") is None and rows[-1].cells[3] is None

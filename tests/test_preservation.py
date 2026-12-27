@@ -26,6 +26,74 @@ from deeparchive.demo import TERM, add_doc, fake_catalog, fake_isbn, fake_source
 from deeparchive.storage import ConfigurationError, Pause, Vault, digest, dump, now
 
 
+def test_A04_imprint_overlay_and_incomplete_revision_do_not_match_earlier_edition(v):
+    with fitz.open() as doc:
+        pg = doc.new_page()
+        line = "2003年11月第1版2019年10月第2版第8次印刷"
+        for overlay in (False, True):
+            for i, c in enumerate(line):
+                if (i in (14, 17, 23)) == overlay:
+                    pg.insert_text(
+                        (25 + i * 13, 100 + overlay * 0.2), c, fontname="china-s", fontsize=10
+                    )
+        assert verify.imprint_lines(pg) == [line]
+    target = fake_catalog(v, [title_row(1)])["S1"]
+    path = pdf(
+        v.file("cache/多次出版.pdf"),
+        "学生数学甲",
+        isbn=fake_isbn(1),
+        edition="2030年第1版 203年1月第2版第次印刷",
+    )
+    _, sha, _ = add_doc(v, path, "DEMO", "学生数学甲", "student")
+    ev = json.loads(v.scalar("SELECT evidence FROM asset WHERE hash=?", (sha,)))
+    assert ev["edition"] == ["2030年第1版"] and verify.conflicting_edition(ev)
+    review.match_asset(v, sha)
+    assert not query.Library(v).items[target]["verified_pdf"]
+    assert v.scalar("SELECT category FROM review WHERE target_id=?", (target,)) == "conflict"
+
+
+def test_A05_repeated_watermark_does_not_hide_a_scan(v, monkeypatch):
+    path = v.file("cache/只有短水印.pdf")
+    with fitz.open() as doc:
+        for n in range(16):
+            pg = doc.new_page()
+            pg.insert_text((56, 708), f"模拟出版有限公司资料网 {n}", fontname="china-s")
+        doc.save(path)
+    requested = []
+
+    def ocr(doc, pages, folder, options, grids):
+        requested.extend(pages)
+        return {n: "这是一份合成扫描课本的页面文字 " + str(n) for n in pages}
+
+    monkeypatch.setattr(verify, "ocr_pages", ocr)
+    ev = verify.inspect_pdf(path, v.home / "cache", v.cfg)
+    assert ev["watermark_only_pages"] == 16 and ev["type"] == "scan"
+    assert requested == [*range(8), *range(12, 16)]
+    assert "扫描课本" in ev["sample"]["1"]
+    requested.clear()
+    verify.inspect_pdf(path, v.home / "cache", v.cfg, catalog=True)
+    assert requested == list(range(16))
+
+
+def test_A14_reused_same_site_bytes_gain_new_evidence_without_rerunning_ocr(v):
+    target = fake_catalog(v, [title_row(1)])["S1"]
+    path = pdf(v.file("cache/甲.pdf"), "学生数学甲", isbn=fake_isbn(1))
+    first, sha, _ = add_doc(v, path, "DEMO", "学生数学甲", "student")
+    review.match_asset(v, sha)
+    v.setmeta("rematch", 0)
+    second, reused, outcome = add_doc(v, path, "DEMO", "学生数学甲", "student", tag="其他栏目.pdf")
+    assert first != second and reused == sha and outcome == "reused"
+    assert v.meta("rematch") == "1"
+    engine.rematch(v)
+    assert v.scalar("SELECT count(*) FROM asset") == 1
+    assert v.scalar("SELECT count(*) FROM job WHERE kind='analyze'") == 1
+    assert (
+        v.scalar("SELECT count(*) FROM asset_link WHERE target_id=? AND match='confirmed'", (target,))
+        == 2
+    )
+    assert query.Library(v).totals()["student"] == 1
+
+
 def test_A07_crash_lease_and_drive_guard(home, tmp_path, monkeypatch):
     with Vault(home) as v:
         fake_source(v, "DEMO")

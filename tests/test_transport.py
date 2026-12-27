@@ -479,3 +479,37 @@ def test_science_resource_labels_and_package_identity():
     assert [a["kind"] for a in links] == ["student", "exercise", "bundle"]
     assert links[2]["detail"]["publication_kind"] == "teacher"
     assert links[0]["title"] == "科学四年级上册"
+
+
+def test_delegation_requires_fetched_term_notice_and_preserves_stage(v):
+    import hashlib
+
+    term = "2026-autumn"
+    jobs.start_run(v, term, {})
+    sources.seed(v)
+    p = sources.policy_for(v, "SH-01")
+    survey.plan_regions(v, term)
+    assert v.scalar("SELECT count(*) FROM survey WHERE parent IS NOT NULL") == 0
+
+    def notice(excerpt):
+        doc = excerpt.encode()
+        sha = hashlib.sha256(doc).hexdigest()
+        path = v.file(f"snapshots/{sha}.html")
+        path.write_bytes(doc)
+        response = fetch.Response("done", p["url"], path, sha, len(doc))
+        return sources.snapshot(v, p, p["url"], response, "测试用通知", {"excerpt": excerpt})[0]
+
+    notice("2026年秋季，未见教材选用分工")
+    survey.plan_regions(v, term)
+    assert v.scalar("SELECT count(*) FROM survey") == 66
+    snap = notice("2026年秋季 各区教育局应当组织成立 教材选用委员会")
+    survey.plan_regions(v, term)
+    survey.plan_regions(v, term)
+    assert v.scalar("SELECT count(*) FROM survey") == 98
+    assert v.scalar("SELECT count(*) FROM job WHERE kind='portal' AND parent IS NOT NULL") == 16
+    assert not v.scalar("SELECT count(*) FROM survey WHERE checked IS NOT NULL")
+    child = v.one("SELECT * FROM survey WHERE region='上海青浦' AND stage='普通高中'")
+    assert sources.policy_for(v, child["source_id"])["proof"]["parent_snapshot"] == snap
+    assert v.scalar("SELECT stage FROM survey WHERE id=?", (child["parent"],)) == child["stage"]
+    survey.plan_regions(v, "2027-spring")
+    assert v.scalar("SELECT count(*) FROM survey WHERE term='2027-spring'") == 66

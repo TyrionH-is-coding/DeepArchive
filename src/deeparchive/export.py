@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 from .backup import _copy
-from .catalog import publisher_ledger
+from .catalog import catalog_ledger, publisher_ledger
 from .gitcheck import public_ok
 from .query import Library
 from .storage import (
@@ -187,6 +187,11 @@ def exports(v, folder, lib, status, *, detailed=True):
         folder / "survey.csv",
         "id term region stage layer parent query outcome checked next_check entry evidence".split(),
         v.all("SELECT * FROM survey WHERE term=? ORDER BY region,stage", (term,)),
+    )
+    csv_write(
+        folder / "catalogs.csv",
+        "term region level kind scope state expected observed parsed pending excluded issue hash provenance".split(),
+        catalog_ledger(v),
     )
     csv_write(
         folder / "publishers.csv",

@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from .catalog import EDITION_KEYS, edition_id, listed_publication, metadata
 from .sources import policy_for
 from .storage import ConfigurationError, dump, now, parse, uid
-from .verify import isbn_valid, norm
+from .verify import conflicting_edition, isbn_valid, norm
 
 
 def link(
@@ -114,6 +114,8 @@ def link(
 
 
 def _has_identity(fields, ev):
+    if conflicting_edition(ev):
+        return False
     text = norm("".join(ev.get("sample", {}).values()))
     core = norm(fields["title"])
     if core not in text:
@@ -222,7 +224,8 @@ def match_asset(v, sha):
             f = metadata(data)
             if len(ev.get("isbn", [])) == 1:
                 data["isbn"] = ev["isbn"][0]
-            if len(ev.get("edition", [])) == 1:
+            ambiguous = conflicting_edition(ev)
+            if len(ev.get("edition", [])) == 1 and not ambiguous:
                 data["edition"] = ev["edition"][0]
             whole = anchor in text or (
                 f["grade"] and norm(f["grade"]) in text and f["volume"] and norm(f["volume"]) in text
@@ -254,6 +257,8 @@ def match_asset(v, sha):
                 basis.append("书内 ISBN 校验通过 " + data["isbn"])
             if data.get("edition"):
                 basis.append("版权页 " + data["edition"])
+            if ambiguous:
+                basis.append("书内出现多项版次线索，须核对本次印刷所用版次")
             if not good:
                 basis.append("书内题名或独立版本证据需核实")
             if policy["adapter"] == "sste":
@@ -287,8 +292,12 @@ def match_asset(v, sha):
                     target=tid,
                     sha=sha,
                     expected=title,
-                    observed={"isbn": ev.get("isbn"), "edition": ev.get("edition")},
-                    pages=list(sample)[:6],
+                    observed={
+                        "isbn": ev.get("isbn"),
+                        "edition": ev.get("edition"),
+                        "imprint": ev.get("imprint_lines", {}),
+                    },
+                    pages=list(dict.fromkeys([*ev.get("imprint_lines", {}), *sample]))[:8],
                     source=c["source_id"],
                     suggestion="核对版权页与目录后确认或拒绝",
                 )

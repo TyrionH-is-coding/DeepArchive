@@ -215,9 +215,9 @@ def acceptance(v, lib=None, stats=None):
         x["outcome"] == "委托地市发布" and not any(y["parent"] == x["id"] for y in survey)
         for x in survey
     )
-    unparsed = v.scalar(
-        "SELECT count(*) FROM catalog WHERE term=? AND kind='catalog' AND NOT parsed", (term,)
-    )
+    from .catalog import catalog_ledger
+
+    unparsed = sum(1 for c in catalog_ledger(v, term) if c["kind"] == "catalog" and not c["parsed"])
     survey_ok = (
         len(basis) >= 66
         and len(attempted) == len(survey)
@@ -239,7 +239,7 @@ def acceptance(v, lib=None, stats=None):
     add(
         "survey",
         "passed" if survey_ok else "partial" if attempted else "not_run",
-        ["survey.csv", "publishers.csv", "sources.csv"],
+        ["survey.csv", "catalogs.csv", "publishers.csv", "sources.csv"],
         counts,
         [] if survey_ok else ["基础任务、地市或出版单位尚未核查完"],
         "对缺失和仅通知的入口补录正式目录",

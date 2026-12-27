@@ -6,7 +6,7 @@ from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from urllib.parse import urlsplit
 
-from .archive import InvalidAsset, store
+from .archive import InvalidAsset, RestrictedAsset, store
 from .fetch import Response, Traffic, allowed, make_client, transfer
 from .sources import policy_for, save_page
 from .storage import MIB, Pause, atomic, dump, now, parse, uid
@@ -182,6 +182,8 @@ def settle(v, j, r, policy):
                     )
                 if policy["access"] == "viewer_only":
                     status, reason = "restricted", "仅公开阅读入口，未取得下载许可"
+                elif policy.get("access_note") and policy["access"] == "metadata_only" and info["links"]:
+                    status, reason = "restricted", policy["access_note"]
             else:
                 status = store(v, j["ref"], r)
                 days = max(days, 30)
@@ -194,6 +196,8 @@ def settle(v, j, r, policy):
                 job=j["id"],
                 severity=3,
             )
+    except RestrictedAsset as e:
+        status, reason = "restricted", str(e)
     except InvalidAsset as e:
         status, reason = "quarantine", str(e)
     except PermissionError as e:

@@ -11,6 +11,81 @@ from .sources import EXT, allowed, ext, offer, policy_for, soup_of
 from .storage import ConfigurationError, key, now, parse
 from .verify import isbn_valid, norm
 
+NEAR_BASIS = "出版者、年级或模块、学科、册次一致。地方目录未列 ISBN 或版次，暂不认定选用版次。"
+MODULE = re.compile(r"(选择性必修|必修|选修)第?(\d+(?:-\d+)?|[一二三四五六七八九十]+|[上中下全]一?)?册?")
+
+
+def _module(value):
+    found = MODULE.search(norm(value))
+    if not found:
+        return None
+    unit = found[2] or ""
+    if len(unit) == 1 and unit in "一二三四五六七八九十":
+        unit = str("一二三四五六七八九十".index(unit) + 1)
+    return found[1], unit.replace("全一", "全")
+
+
+def edition_mismatch(t, r):
+    """同号必修、选择性必修和旧选修不能靠子串生成配对。"""
+    actual = _module(r["title"])
+    expected = _module(t["volume"]) or _module(t["module"]) or _module(t["title"])
+    if (
+        actual
+        and expected
+        and (actual[0] != expected[0] or (actual[1] and expected[1] and actual[1] != expected[1]))
+    ):
+        return "课程类别或模块编号不符"
+    group = parse(r.get("detail")).get("group") or ""
+    experimental = "课程标准实验" in norm(t["title"])
+    if "旧版" in group and not experimental and "旧版" not in norm(t["title"]):
+        return "出版社列为旧版，未见目标采用该旧版的独立依据"
+    if "新版" in group and experimental:
+        return "出版社新版与旧课标实验本不符"
+    return None
+
+
+def reconcile_near(v):
+    """只复查旧规则生成的非人工弱关联。保留被排除的连接和审计证据。"""
+    for row in v.all(
+        """SELECT l.id,l.target_id,l.candidate_id,l.hash,c.title offered,c.detail,
+                      e.title,e.volume,e.module FROM asset_link l
+                      JOIN candidate c ON c.id=l.candidate_id JOIN target t ON t.id=l.target_id
+                      JOIN edition e ON e.id=t.edition_id
+                      WHERE l.manual=0 AND l.match='candidate' AND l.basis=?""",
+        (NEAR_BASIS,),
+    ):
+        reason = edition_mismatch(row, {"title": row["offered"], "detail": row["detail"]})
+        if not reason:
+            continue
+        why = f"{reason}。目录《{row['title']}》与候选《{row['offered']}》暂不配对。"
+        v.update("asset_link", row["id"], match="rejected", basis=why, changed=now())
+        v.sql(
+            """UPDATE review SET state='superseded',updated=? WHERE state='open' AND category='identity'
+                 AND target_id=? AND candidate_id=? AND hash=? AND reason=?""",
+            (
+                now(),
+                row["target_id"],
+                row["candidate_id"],
+                row["hash"],
+                "地方选用的版次尚需独立编号或版权依据",
+            ),
+        )
+        v.event(
+            "match.changed",
+            row["target_id"],
+            link=row["id"],
+            sha256=row["hash"],
+            before="candidate",
+            after="rejected",
+            previous=NEAR_BASIS,
+            basis=why,
+        )
+        v.sql(
+            """UPDATE job SET state='queued',next_check=NULL WHERE kind='resolve'
+                 AND ref=? AND state IN ('blocked','failed')""",
+            (row["target_id"],),
+        )
+
 
 def _get_search(p, base, path):
     if p.get("search_url") and "{query}" in p["search_url"]:
@@ -225,10 +300,17 @@ class Resolver:
                 continue
             if title not in name and (not subject or subject not in name):
                 continue
-            if (t["grade"] and norm(t["grade"]) not in name) or (
-                t["volume"] and norm(t["volume"]) not in name
-            ):
+            if t["grade"] and norm(t["grade"]) not in name:
                 continue
+            if t["volume"] and norm(t["volume"]) not in name:
+                module = _module(t["volume"])
+                if (
+                    not module
+                    or not module[1]
+                    or _module(name) != module
+                    or not MODULE.fullmatch(norm(t["volume"]))
+                ):
+                    continue
             if not (t["grade"] or t["volume"] or title in name):
                 continue
             near.append(r)
@@ -247,17 +329,19 @@ class Resolver:
                 and not same
             ):
                 continue
+            conflict = edition_mismatch(t, r)
             hits.append(
                 {
                     "source": r["source_id"],
                     "title": r["title"],
                     "candidate": r.get("id"),
                     "snapshot": r.get("snapshot"),
-                    "by": "isbn" if same else "题名或册次近似，版别待核",
+                    "by": "isbn" if same else conflict or "题名或册次近似，版别待核",
                 }
             )
             possible = bool(
-                not t["isbn"]
+                not conflict
+                and not t["isbn"]
                 and t["kind"] == r.get("kind") == "student"
                 and r.get("level") == "publisher"
                 and t["publisher"]
@@ -286,9 +370,7 @@ class Resolver:
                     r["id"],
                     r.get("hash"),
                     tid,
-                    basis="ISBN 线索，等待书内独立证据"
-                    if same
-                    else "出版者、年级或模块、学科、册次一致。地方目录未列 ISBN 或版次，暂不认定选用版次。",
+                    basis="ISBN 线索，等待书内独立证据" if same else NEAR_BASIS,
                     part=r.get("part") or 1,
                     total=r.get("total") or 1,
                     role=r["role"],

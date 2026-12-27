@@ -4,7 +4,7 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from .catalog import EDITION_KEYS, KINDS, metadata, publisher_ledger
+from .catalog import EDITION_KEYS, KINDS, catalog_ledger, metadata, publisher_ledger
 from .sections import progress as section_progress
 from .storage import ConfigurationError, key, local, now, parse, space
 from .verify import norm
@@ -465,10 +465,7 @@ class Library:
             )
             == 2
         )
-        cats = self.v.all(
-            "SELECT state,parsed,pending,excluded FROM catalog WHERE term=? AND kind NOT IN ('publication','superseded')",
-            (term,),
-        )
+        cats = list(catalog_ledger(self.v, term))
         # 一份地区自编表不能证明该地国家课程选用清单已齐。
         certified = bool(
             complete

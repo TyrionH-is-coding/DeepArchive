@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import time
 import unicodedata
+from collections import defaultdict
 from pathlib import Path
 
 import jsonschema
@@ -208,6 +209,46 @@ def barcode_isbn(page):
     ]
 
 
+EDITION = re.compile(r"(?:19|20)\d{2}年(?:(?:0?[1-9]|1[0-2])月)?第[\d一二三四五六七八九十]+版")
+EDITION_MARK = re.compile(r"第([\d一二三四五六七八九十]+)版")
+
+
+def imprint_lines(page):
+    """Some publishers draw the changing digits last. Preserve the original text separately."""
+    chars = []
+    for block in page.get_text("rawdict", flags=fitz.TEXTFLAGS_RAWDICT & ~fitz.TEXT_PRESERVE_IMAGES)[
+        "blocks"
+    ]:
+        for line in block.get("lines", []):
+            if line["dir"][0] < 0.99:
+                continue
+            for span in line["spans"]:
+                chars.extend(
+                    (c["origin"][1], c["origin"][0], c["c"]) for c in span["chars"] if c["c"].strip()
+                )
+    rows = []
+    baseline = 0.0
+    for y, x, char in sorted(chars):
+        if not rows or y - baseline > 1.4:
+            rows.append([])
+            baseline = y
+        rows[-1].append((x, char))
+    ranked = [norm("".join(c for _, c in sorted(row))) for row in rows]
+    return [s[:250] for s in ranked if EDITION.search(s) or re.search(r"第\d+次印刷", s)]
+
+
+def conflicting_edition(ev):
+    """第 1 版的日期可能是初版记录。同页存在另一版次时暂缓自动认定。"""
+    dates = ev.get("edition") or []
+    if len(set(dates)) > 1:
+        return True
+    text = norm("\n".join(ev.get("sample", {}).values()))
+    markers = set(EDITION_MARK.findall(text))
+    return len(markers) > 1 or bool(
+        dates and markers and not markers.intersection(EDITION_MARK.findall(dates[0]))
+    )
+
+
 def inspect_pdf(path, cache, cfg, catalog=False):
     with fitz.open(path) as doc:
         if doc.needs_pass or not doc.page_count:
@@ -220,6 +261,8 @@ def inspect_pdf(path, cache, cfg, catalog=False):
         duplicate = []
         seen = {}
         missing = []
+        thin = defaultdict(list)
+        imprint = {}
         text_count = 0
         for n in range(count):
             page = doc[n]
@@ -235,7 +278,11 @@ def inspect_pdf(path, cache, cfg, catalog=False):
                 stream_order = page.get_text("text", sort=False)
                 if len(re.findall(r"\.{3,}|…{2,}", stream_order)) >= 3:
                     text = stream_order
-            if len(norm(text)) < 8:
+            compact = norm(text)
+            if not catalog and "版" in text and "印刷" in text and "第" in text:
+                if lines := imprint_lines(page):
+                    imprint[str(n + 1)] = lines
+            if len(compact) < 8:
                 if catalog or n in sample:
                     missing.append(n)
                 pix = page.get_pixmap(
@@ -245,8 +292,10 @@ def inspect_pdf(path, cache, cfg, catalog=False):
                     blank.append(n + 1)
             else:
                 text_count += 1
-                if len(norm(text)) > 100:
-                    sig = hashlib.sha256(norm(text).encode()).hexdigest()
+                if len(compact) <= 32:
+                    thin[re.sub(r"\d+", "", compact)].append(n)
+                if len(compact) > 100:
+                    sig = hashlib.sha256(compact.encode()).hexdigest()
                     if sig in seen:
                         duplicate.append([seen[sig], n + 1])
                     seen[sig] = n + 1
@@ -257,6 +306,15 @@ def inspect_pdf(path, cache, cfg, catalog=False):
                 or re.search(r"第\s*[一二三四五六七八九十\d]+\s*版", text)
             ):
                 pages[str(n + 1)] = text[:16000]
+        # Only a repeated watermark and page number may be selectable over a scan.
+        repeats = [
+            n for indices in thin.values() if len(indices) >= max(3, count * 0.5) for n in indices
+        ]
+        if repeats:
+            text_count -= len(repeats)
+            # A price, a short title or a page number can accompany the watermark.
+            weak = {n for n in sample if len(norm(pages.get(str(n + 1)))) < 90}
+            missing = sorted(set(missing) | weak | (set(repeats) if catalog else set()))
         ocr = {}
         grids = {}
         fault = None
@@ -296,8 +354,10 @@ def inspect_pdf(path, cache, cfg, catalog=False):
         problem = bool(
             sizes or len(duplicate) >= max(2, count // 12) or len(blank) >= max(3, count // 8)
         )
-        compact = norm(texts)
-        edition = re.findall(r"((?:19|20)\d{2}年(?:\d{1,2}月)?第[\d一二三四五六七八九十]+版)", compact)
+        edition = [date for line in pages.values() for date in EDITION.findall(norm(line))]
+        edition.extend(
+            date for rows in imprint.values() for row in rows for date in EDITION.findall(row)
+        )
         barcode = barcode_isbn(doc[-1]) if not catalog and count >= 8 else []
         return {
             "pages": count,
@@ -313,6 +373,8 @@ def inspect_pdf(path, cache, cfg, catalog=False):
             "isbn": list(dict.fromkeys(isbns(texts) + barcode)),
             "barcode_isbn": barcode,
             "edition": list(dict.fromkeys(edition)),
+            "imprint_lines": imprint,
+            "watermark_only_pages": len(repeats),
             "completeness": "疑似异常" if problem else "未发现阻断异常，完整性未独立证实",
             "sample": pages,
             "grids": grids,
