@@ -1,0 +1,896 @@
+[[source]]
+id = "ECNU-01"
+agency = "华东师范大学出版社"
+level = "publisher"
+region = "全国"
+term = "unknown"
+url = "https://s.ecnupress.com.cn/jjfs/06/list.aspx"
+extra = []
+adapter = "ecnu"
+title = "教材电子版下载"
+access = "direct_file"
+allow = ["s.ecnupress.com.cn/jjfs/06/","ss.ecnupress.com.cn/smsc/jjfs/06/"]
+days = 7
+baseline = 29
+validation = "runtime"
+
+[[source]]
+id = "ECNU-02"
+agency = "华东师范大学出版社基教分社"
+level = "publisher"
+region = "全国"
+term = "historical"
+url = "https://jijiao.ecnupress.com.cn/custom/index/bi/1585294290?book_id=27144-3570215ea9493b&s=3"
+extra = []
+adapter = "lesson"
+title = "华东师范大学出版社"
+access = "direct_file"
+allow = ["jijiao.ecnupress.com.cn/custom/","data2.ecnupress.com.cn/files/"]
+days = 7
+validation = "runtime"
+
+[[source]]
+id = "CN-01"
+agency = "教育部"
+level = "national"
+region = "全国"
+term = "2022-autumn"
+url = "https://hudong.moe.gov.cn/srcsite/A26/s8001/202204/t20220420_619921.html"
+extra = []
+adapter = "moe"
+title = "义务教育课程方案和课程标准"
+access = "direct_file"
+allow = ["hudong.moe.gov.cn/srcsite/A26/s8001/202204/","www.moe.gov.cn/srcsite/A26/s8001/202204/"]
+days = 7
+baseline = 17
+validation = "runtime"
+
+[[source]]
+id = "CN-02"
+agency = "教育部"
+level = "national"
+region = "全国"
+term = "2020-autumn"
+url = "https://hudong.moe.gov.cn/srcsite/A26/s8001/202006/t20200603_462199.html"
+extra = []
+adapter = "moe"
+title = "普通高中课程方案"
+access = "direct_file"
+allow = ["hudong.moe.gov.cn/srcsite/A26/s8001/202006/","www.moe.gov.cn/srcsite/A26/s8001/202006/"]
+days = 7
+validation = "runtime"
+
+[[source]]
+id = "CN-03"
+agency = "福建省教育厅"
+level = "province"
+region = "福建"
+term = "2026-autumn"
+url = "https://jyt.fujian.gov.cn/xxgk/gggs/202603/t20260313_7109906.htm"
+extra = []
+adapter = "notice"
+title = "福建"
+access = "metadata_only"
+allow = ["jyt.fujian.gov.cn/xxgk/gggs/"]
+days = 7
+validation = "runtime"
+
+[[source]]
+id = "SH-01"
+agency = "上海市教育委员会"
+level = "province"
+region = "上海"
+term = "2026-autumn"
+url = "https://www.shanghai.gov.cn/gwk/search/content/339e915d906842caaf98736d562df96a"
+extra = ["https://www.shanghai.gov.cn/cmsres/7a/7aed3909441a4c849d5d78b8d914f4fb/00e155989221056fb74efd6f967939f0.pdf"]
+adapter = "sh"
+file_title = "2026年秋季上海市编写教学用书目录（不包含教育部印发的中小学教学用书目录）"
+title = "上海市"
+access = "direct_file"
+allow = ["www.shanghai.gov.cn/gwk/","www.shanghai.gov.cn/cmsres/"]
+days = 7
+baseline = 1
+validation = "runtime"
+
+[[source]]
+id = "QD-01"
+agency = "青岛西海岸新区教育和体育局"
+level = "city"
+region = "青岛"
+term = "2026-autumn"
+url = "https://www.xihaian.gov.cn/zwgk/bmgk/jyty/gkml/gsgg/202609/P020260702490965049785.pdf"
+extra = []
+adapter = "qd"
+title = "青岛市2026年秋季教学用书目录及征订通知"
+access = "direct_file"
+allow = ["www.xihaian.gov.cn/zwgk/bmgk/jyty/"]
+days = 7
+baseline = 1
+validation = "runtime"
+
+[[source]]
+id = "JN-01"
+agency = "济南市鲁矿第一小学"
+level = "school"
+region = "济南市鲁矿第一小学"
+term = "2026-autumn"
+url = "https://qsy.jinan.gov.cn/col/col9412/art/2026/art_d416a6c852ac4cba9ea143a2388aba1b.html"
+extra = []
+adapter = "jn"
+title = "教参征订目录"
+access = "metadata_only"
+allow = ["qsy.jinan.gov.cn/col/col9412/"]
+days = 7
+validation = "runtime"
+
+[[source]]
+id = "PEP-01"
+agency = "人民教育出版社"
+level = "publisher"
+region = "全国"
+term = "unknown"
+url = "https://www.pep.com.cn/"
+extra = ["https://www.pep.com.cn/products/jc/czjks/201510/t20151026_1250813.shtml","https://www.pep.com.cn/rjyc/kcjc/gjkc/jxck/","https://www.pep.com.cn/products/jc/jks/201510/t20151026_1250885.shtml","https://www.pep.com.cn/products/jc/czjks/201602/t20160228_1258405.shtml"]
+adapter = "pep"
+title = "人民教育出版社"
+access = "direct_file"
+allow = ["www.pep.com.cn/"]
+days = 7
+validation = "runtime"
+
+[[source]]
+id = "NAT-01"
+agency = "国家中小学智慧教育平台"
+level = "platform"
+region = "全国"
+term = "unknown"
+url = "https://basic.smartedu.cn/tchMaterial"
+extra = []
+adapter = "viewer"
+title = "国家中小学智慧教育平台"
+access = "viewer_only"
+allow = ["basic.smartedu.cn/tchMaterial"]
+days = 7
+validation = "runtime"
+
+[[source]]
+id = "SH-02"
+agency = "上海市教育委员会"
+level = "province"
+region = "上海"
+term = "historical"
+url = "https://edu.sh.gov.cn/xxgk2_zhzw_jyta_02/20231024/4fc69936201a44c88bd29352687a5d53.html"
+extra = []
+adapter = "notice"
+title = "上海"
+access = "metadata_only"
+allow = ["edu.sh.gov.cn/xxgk2_zhzw_jyta_02/"]
+days = 7
+validation = "runtime"
+
+[[source]]
+id = "BJ-HIST"
+agency = "北京市教育委员会转发教育部文件"
+level = "national"
+region = "全国"
+term = "2024-autumn"
+url = "https://jw.beijing.gov.cn/xxgk/2024zcwj/2024qtwj/202408/W020240905543232813376.pdf"
+extra = []
+adapter = "history"
+title = "2024年义务教育国家课程教学用书目录"
+access = "direct_file"
+allow = ["jw.beijing.gov.cn/xxgk/2024zcwj/"]
+days = 7
+validation = "runtime"
+
+[[source]]
+id = "YT-01"
+agency = "烟台市人民政府公开目录"
+level = "school"
+region = "烟台"
+term = "2026-autumn"
+url = "https://www.yantai.gov.cn/cms_files/filemanager/49/attach/20269/da526a05096148738bf57ecffe6a9afd.pdf"
+extra = []
+adapter = "table"
+title = "山东省2026年秋季义教四年制初中教材目录"
+access = "direct_file"
+allow = ["www.yantai.gov.cn/cms_files/filemanager/49/attach/"]
+days = 7
+validation = "runtime"
+
+[[source]]
+id = "MOE-HIST"
+agency = "教育部"
+level = "national"
+region = "全国"
+term = "2024-autumn"
+url = "https://www.moe.gov.cn/srcsite/A26/s8001/202408/W020250418502592948423.pdf"
+extra = []
+adapter = "history"
+title = "2024年义务教育国家课程教学用书目录（根据2022年版课程标准修订）"
+access = "direct_file"
+allow = ["www.moe.gov.cn/srcsite/A26/s8001/202408/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 2
+
+[[source]]
+id = "QP-FX"
+agency = "上海市青浦区凤溪中学"
+level = "school"
+region = "上海青浦"
+term = "2025-autumn"
+url = "https://fxzx.qpedu.cn/info/iList.jsp?cat_id=10772"
+extra = []
+adapter = "standards"
+title = "义务教育课程标准日常修订版"
+access = "direct_file"
+allow = ["fxzx.qpedu.cn/info/iList.jsp","fxzx.qpedu.cn/jhzx/kcjs/kcbz/","fxzx.qpedu.cn/wcm.files/upload/CMSfxzx/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 2
+
+[[source]]
+id = "XXGC"
+agency = "新乡工程学院外国语学院"
+level = "school"
+region = "河南"
+term = "2025-autumn"
+url = "https://www.xxgc.edu.cn/fll/info/1088/5147.htm"
+extra = []
+adapter = "standards"
+title = "义务教育英语课程标准日常修订版"
+access = "direct_file"
+allow = ["www.xxgc.edu.cn/fll/info/","www.xxgc.edu.cn/system/_content/download.jsp"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 2
+
+[[source]]
+id = "QP-01"
+agency = "青浦区教育局"
+level = "city"
+region = "上海青浦"
+term = "2026-autumn"
+url = "https://www.shqp.gov.cn/edu/eduzwgk/gs/20260721/1377265.html"
+extra = []
+adapter = "notice"
+title = "2026年秋季学期青浦区中小学教材选用情况的公示"
+access = "direct_file"
+allow = ["www.shqp.gov.cn/edu/","www.shqp.gov.cn/shqp/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 2
+
+[[source]]
+id = "SH-03"
+agency = "上海市教育委员会"
+level = "province"
+region = "上海"
+term = "2026-autumn"
+url = "https://edu.sh.gov.cn/xxgk2_zdgz_jcjy_04/20260810/339e915d906842caaf98736d562df96a.html"
+extra = []
+adapter = "sh"
+title = "上海市教育委员会关于印发2026年秋季中小学教学用书目录的通知"
+access = "direct_file"
+allow = ["edu.sh.gov.cn/xxgk2_zdgz_jcjy_04/","edu.sh.gov.cn/cmsres/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 2
+
+[[source]]
+id = "ML-25"
+agency = "木里藏族自治县中学"
+level = "school"
+region = "四川凉山"
+term = "2025-autumn"
+url = "https://www.scmlzx.cn/news/202511/497838942620618752.html"
+extra = []
+adapter = "standards"
+title = "普通高中课程方案暨课程标准日常修订版（2017年版2025年修订）"
+access = "direct_file"
+allow = ["www.scmlzx.cn/news/202511/","www.scmlzx.cn/upload/uploadfile/2025/1110/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 2
+
+[[source]]
+id = "CQ-PRICE"
+agency = "重庆市发展改革委"
+level = "price"
+region = "重庆"
+term = "2026-autumn"
+url = "https://fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202607/t20260730_15874337.html"
+extra = ["https://www.fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202608/t20260810_15914211.html"]
+adapter = "notice"
+title = "重庆秋季中小学教材核价通知"
+access = "direct_file"
+allow = ["fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/","www.fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 2
+
+[[source]]
+id = "FJ-AUX"
+agency = "福建省教育厅"
+level = "province"
+region = "福建"
+term = "2026-autumn"
+url = "https://jyt.fujian.gov.cn/xxgk/zywj/202607/t20260716_7178843.htm"
+extra = []
+adapter = "notice"
+title = "福建省中小学进校教辅材料评议公告目录"
+access = "direct_file"
+allow = ["jyt.fujian.gov.cn/xxgk/zywj/202607/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 2
+
+[[source]]
+id = "YF-01"
+agency = "云浮市教育局"
+level = "city"
+region = "广东云浮"
+term = "2026-autumn"
+url = "https://www.yunfu.gov.cn/jyj/tzgg/content/post_2021988.html"
+extra = []
+adapter = "notice"
+title = "部分义务教育教材选用公告"
+access = "direct_file"
+allow = ["www.yunfu.gov.cn/jyj/tzgg/","www.yunfu.gov.cn/attachment/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 2
+
+[[source]]
+id = "XZ-AUX"
+agency = "宣城市教育体育局"
+level = "city"
+region = "安徽宣城"
+term = "2026-autumn"
+url = "https://edu.xuancheng.gov.cn/Content/show/1724927.html"
+extra = []
+adapter = "notice"
+title = "宣城市2026年普通高中教辅材料选用推荐目录"
+access = "direct_file"
+allow = ["edu.xuancheng.gov.cn/Content/","edu.xuancheng.gov.cn/UploadFiles/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 2
+
+[[source]]
+id = "FZ-EXAM"
+agency = "福州市教育局"
+level = "city"
+region = "福建"
+term = "2026-autumn"
+url = "https://jyj.fuzhou.gov.cn/zwgk/cswz/fzygzz/zlxz/202606/t20260623_5337400.htm"
+extra = []
+adapter = "exam"
+title = "福建省初中学业水平考试试题及参考答案（地理、生物）"
+access = "direct_file"
+allow = ["jyj.fuzhou.gov.cn/zwgk/cswz/fzygzz/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 2
+
+[[source]]
+id = "QZ-EXAM"
+agency = "泉州市教育局"
+level = "city"
+region = "福建"
+term = "2026-autumn"
+url = "https://jyj.quanzhou.gov.cn/wsbs/bgxz/202606/t20260623_3302638.htm"
+extra = []
+adapter = "exam"
+title = "福建省初中学业水平考试试题及参考答案"
+access = "direct_file"
+allow = ["jyj.quanzhou.gov.cn/wsbs/bgxz/","jyj.quanzhou.gov.cn/zwgk/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 2
+
+[[source]]
+id = "JYG-24"
+agency = "嘉峪关市教育局转发教育部通知"
+level = "national"
+region = "全国"
+term = "2024-autumn"
+url = "https://www.jyg.gov.cn/jyj/zfxxgk/zc/zcfg/art/2024/art_51c99345bfcb413c890f293ad4a588d6.html"
+extra = []
+adapter = "history"
+title = "2024年义务教育国家课程教学用书目录"
+access = "direct_file"
+allow = ["www.jyg.gov.cn/jyj/","www.jyg.gov.cn/cms_files/","www.jyg.gov.cn/attach/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 2
+
+[[source]]
+id = "MOE-JYG-24"
+agency = "嘉峪关市教育局转载所附教育部原件"
+level = "national"
+region = "全国"
+term = "2024-autumn"
+url = "http://www.moe.gov.cn/srcsite/A26/s8001/202408/W020240805496325238752.pdf"
+extra = []
+adapter = "history"
+title = "2024年义务教育国家课程教学用书目录（根据2022年版课程标准修订）"
+access = "direct_file"
+allow = ["www.moe.gov.cn/srcsite/A26/s8001/202408/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 2
+
+[[source]]
+id = "SH-DIGITAL"
+agency = "上海数字教材标准版"
+level = "platform"
+region = "上海"
+term = "unknown"
+url = "https://www.sh-genius.cn/"
+extra = []
+adapter = "viewer"
+title = "上海数字教材标准版"
+access = "viewer_only"
+allow = ["www.sh-genius.cn/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 2
+
+[[source]]
+id = "SH-PEP"
+agency = "上海中小学数字教材人教版"
+level = "platform"
+region = "上海"
+term = "unknown"
+url = "https://shszjc.mypep.cn/"
+extra = []
+adapter = "viewer"
+title = "上海中小学数字教材人教版"
+access = "viewer_only"
+allow = ["shszjc.mypep.cn/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 2
+
+[[source]]
+id = "MOE-22"
+agency = "教育部"
+level = "national"
+region = "全国"
+term = "2022-autumn"
+url = "https://hudong.moe.gov.cn/srcsite/A26/s8001/202204/t20220425_621597.html"
+extra = []
+adapter = "history"
+title = "教育部办公厅关于印发2022年中小学教学用书目录的通知"
+access = "direct_file"
+allow = ["hudong.moe.gov.cn/srcsite/A26/s8001/202204/","www.moe.gov.cn/srcsite/A26/s8001/202204/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 2
+
+
+[[source]]
+id = "SSTE-01"
+agency = "上海科技教育出版社"
+level = "publisher"
+region = "全国"
+term = "unknown"
+url = "https://www.sste.com/kj/edu_download.html"
+extra = ["https://www.sste.com/kj/1.html","https://www.sste.com/kj/2.html","https://www.sste.com/kj/3.html","https://www.sste.com/kj/4.html","https://www.sste.com/kj/5.html"]
+adapter = "sste"
+title = "沪科教版教材电子版下载"
+access = "direct_file"
+allow = ["www.sste.com/kj/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 2
+
+
+[[source]]
+id = "SH-HIST"
+agency = "上海市教育委员会转载教育部文件"
+level = "national"
+region = "全国"
+term = "2024-autumn"
+url = "https://edu.sh.gov.cn/mbjy_fgwx_qt/20240821/bb17bd928d244286b599eaa826ee5167.html"
+extra = ["https://edu.sh.gov.cn/cmsres/01/01986684fade49c686fcdda5df80cc19/55ec0fda59666ffb41a32c54c646f01b.pdf"]
+adapter = "history"
+title = "2024年义务教育国家课程教学用书目录（根据2022年版课程标准修订）"
+access = "direct_file"
+allow = ["edu.sh.gov.cn/mbjy_fgwx_qt/20240821/","edu.sh.gov.cn/cmsres/01/01986684fade49c686fcdda5df80cc19/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+standard_year = "2022"
+
+[[source]]
+id = "CZ-HIST"
+agency = "常州市天宁区人民政府转载教育部文件"
+level = "national"
+region = "全国"
+term = "2024-autumn"
+url = "https://www.cztn.gov.cn/html/cztn/2024/CNPMLQOD_0913/31648.html"
+extra = []
+adapter = "history"
+title = "2024年义务教育国家课程教学用书目录（根据2022年版课程标准修订）"
+access = "direct_file"
+allow = ["www.cztn.gov.cn/html/cztn/2024/","www.cztn.gov.cn/uploadfile/cztn/2024/0913/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+standard_year = "2022"
+
+[[source]]
+id = "CZ-SX"
+agency = "山西省教育厅，长治市教育局转发"
+level = "province"
+region = "山西"
+term = "2024-autumn"
+url = "https://jyj.changzhi.gov.cn/gsgg/202408/t20240828_2946930.html"
+extra = []
+adapter = "history"
+title = "山西省2024学年中小学教学用书目录"
+access = "direct_file"
+allow = ["jyj.changzhi.gov.cn/gsgg/202408/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "AN-01"
+scope_verified = true
+agency = "安宁中学"
+level = "school"
+region = "安宁市"
+term = "2026-autumn"
+url = "https://ynanzx.net/xwdt/tzgg/202609/20260923_3622.html"
+extra = []
+adapter = "notice"
+title = "安宁中学关于2026秋季学期初中和高中教辅材料征订信息的公示"
+access = "direct_file"
+allow = ["ynanzx.net/xwdt/tzgg/202609/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+html_table = true
+
+[[source]]
+id = "PEP-READ"
+agency = "人民教育出版社"
+level = "publisher"
+region = "全国"
+term = "unknown"
+url = "https://jc.pep.com.cn/"
+extra = []
+adapter = "viewer"
+title = "人教教材在线阅读"
+access = "viewer_only"
+allow = ["jc.pep.com.cn/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "BNUP-JC"
+agency = "北京师范大学出版社"
+level = "publisher"
+region = "全国"
+term = "unknown"
+url = "https://www.100875.com.cn/show/index.html"
+extra = []
+adapter = "viewer"
+title = "北师大基础教育课程平台"
+access = "viewer_only"
+allow = ["www.100875.com.cn/show/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "XSCBS-JC"
+agency = "西南大学出版社"
+level = "publisher"
+region = "全国"
+term = "unknown"
+url = "http://www.xscbs.com/index.php"
+extra = ["http://www.xscbs.com/index.php/Resource/index/subject/25/types/1","http://www.xscbs.com/index.php/Resource/index/subject/7/types/1","http://www.xscbs.com/index.php/Resource/index/subject/25/types/3","http://www.xscbs.com/index.php/Resource/index/subject/7/types/3","https://kczy.xdcbs.com/home"]
+nav_paths = ["/index.php/Resource/show/id/"]
+book_index = true
+adapter = "xsc"
+title = "课标教材网"
+access = "direct_file"
+allow = ["www.xscbs.com/index.php","xscbs.com/index.php","www.xscbs.com/Public/Uploads/","www.xscbs.com/bookimages/yuwen/","kczy.xdcbs.com/home"]
+days = 7
+validation = "runtime"
+pages = 20
+depth = 2
+
+[[source]]
+id = "SC-EBOOK"
+agency = "四川教育出版社"
+level = "publisher"
+region = "全国"
+term = "unknown"
+url = "http://www.chuanjiaoshe.com/product.aspx?mid=188"
+extra = ["http://www.chuanjiaoshe.com/product.aspx?mid=189&sid=","http://www.chuanjiaoshe.com/news.aspx?mid=220&sid="]
+book_index = true
+product_sections = ["188","189","220"]
+adapter = "index"
+title = "四川教育出版社教材栏目"
+access = "direct_file"
+allow = ["www.chuanjiaoshe.com/","chuanjiaoshe.com/"]
+days = 7
+validation = "runtime"
+pages = 12
+depth = 2
+
+[[source]]
+id = "RM-JC"
+agency = "人民美术出版社"
+level = "publisher"
+region = "全国"
+term = "unknown"
+url = "http://www.renmei.com.cn/jiaocai.html"
+extra = []
+adapter = "index"
+title = "人民美术出版社电子教材"
+access = "direct_file"
+allow = ["www.renmei.com.cn/","renmei.com.cn/"]
+days = 7
+validation = "runtime"
+pages = 12
+depth = 2
+
+[[source]]
+id = "SEPH-JC"
+agency = "上海教育出版社"
+level = "publisher"
+region = "全国"
+term = "unknown"
+url = "https://www.seph.com.cn/NewsDetail.aspx?Id=167"
+extra = []
+adapter = "index"
+title = "上海教育出版社教材公告"
+access = "direct_file"
+allow = ["www.seph.com.cn/","seph.com.cn/"]
+days = 7
+validation = "runtime"
+pages = 6
+depth = 1
+
+[[source]]
+id = "SXPMG-JC"
+agency = "山西出版传媒集团"
+level = "publisher"
+region = "全国"
+term = "unknown"
+url = "https://www.sxpmg.com/rms/6353.jhtml"
+extra = []
+adapter = "index"
+title = "山西教材电子版线索"
+access = "direct_file"
+allow = ["www.sxpmg.com/rms/"]
+days = 7
+validation = "runtime"
+pages = 5
+depth = 1
+
+[[source]]
+id = "RM-BJ"
+agency = "人民美术出版社"
+level = "publisher"
+region = "全国"
+term = "unknown"
+url = "https://renmei.com.cn/file/bjbms/8njxc.pdf"
+extra = []
+adapter = "index"
+title = "义务教育教科书 美术 八年级下册（北京版）"
+access = "direct_file"
+allow = ["renmei.com.cn/file/bjbms/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+kind = "student"
+book_index = true
+
+[[source]]
+id = "XSC-IT"
+agency = "西南大学出版社"
+level = "publisher"
+region = "全国"
+term = "unknown"
+url = "https://m.xscbs.com/ftp/upload/it/topic/71301.pdf"
+extra = []
+adapter = "index"
+file_role = "chapter"
+title = "信息技术 七年级上册 专题资料"
+access = "direct_file"
+allow = ["m.xscbs.com/ftp/upload/it/topic/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+kind = "other"
+
+[[source]]
+id = "SFLEP-01"
+agency = "上海外语教育出版社"
+level = "publisher"
+region = "全国"
+term = "2020-spring"
+url = "https://k12.sflep.com/download/2020chun.aspx"
+extra = []
+adapter = "sflep"
+title = "上海外语教育出版社《义务教育教科书 英语》教材电子版下载"
+access = "direct_file"
+allow = ["k12.sflep.com/download/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+book_index = true
+
+[[source]]
+id = "PEP-ENG"
+agency = "人民教育出版社"
+level = "publisher"
+region = "全国"
+term = "2024-autumn"
+url = "https://www.pep.com.cn/rjdt/rjdt/202409/t20240905_1994696.shtml"
+extra = []
+adapter = "notice"
+title = "英语教师用书部分章节二维码"
+access = "metadata_only"
+allow = ["www.pep.com.cn/rjdt/rjdt/202409/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "BJ-HD"
+agency = "中央民族大学附属中学"
+level = "school"
+region = "北京海淀"
+term = "2026-autumn"
+url = "https://mdfz.muc.edu.cn/info/1131/34221.htm"
+extra = []
+adapter = "notice"
+title = "2026—2027 学年度海淀区中小学教学用书征订和发行通知"
+access = "direct_file"
+allow = ["mdfz.muc.edu.cn/info/1131/","mdfz.muc.edu.cn/system/_content/download.jsp","mdfz.muc.edu.cn/__local/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "QD-XA"
+agency = "青岛西海岸新区辛安初级中学"
+level = "school"
+region = "青岛西海岸新区"
+term = "2026-autumn"
+url = "https://www.xihaian.gov.cn/ztzl/sydw/jyjx/cz/xazx/jxky/202610/t20261028_10763545.shtml"
+extra = []
+adapter = "notice"
+title = "2026 年秋季教科书和教辅选用目录"
+access = "direct_file"
+allow = ["www.xihaian.gov.cn/ztzl/sydw/jyjx/cz/xazx/jxky/202610/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "YT-GJD"
+agency = "烟台市芝罘区宫家岛小学"
+level = "school"
+region = "烟台芝罘"
+term = "2026-autumn"
+url = "https://www.yantai.gov.cn/col/col88736/art/2026/art_3e3907bb16c6477f87206bb6025f7f54.html"
+extra = []
+adapter = "school_table"
+title = "2026 年秋季教材、教辅材料选用目录"
+access = "direct_file"
+allow = ["www.yantai.gov.cn/col/col88736/art/2026/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+html_table = true
+
+[[source]]
+id = "YT-HT"
+agency = "烟台航天小学"
+level = "school"
+region = "烟台"
+term = "2026-autumn"
+url = "https://www.yantai.gov.cn/col/col87782/art/2026/art_2559ee385bd240f6937162ae9c9cab01.html"
+extra = []
+adapter = "school_table"
+title = "2026 年秋季教科书和教辅材料选用目录"
+access = "direct_file"
+allow = ["www.yantai.gov.cn/col/col87782/art/2026/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+html_table = true
+
+[[source]]
+id = "ICTR"
+agency = "教育部课程教材研究所"
+level = "national"
+region = "全国"
+term = "unknown"
+url = "https://www.ictr.edu.cn/download_center/teshu.html"
+extra = []
+adapter = "index"
+title = "中小学教学用书目录下载中心"
+access = "direct_file"
+allow = ["www.ictr.edu.cn/download_center/","www.ictr.edu.cn/attachment/","www.ictr.edu.cn/upfiles/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 1
+
+[[source]]
+id = "MOE-23"
+agency = "教育部"
+level = "national"
+region = "全国"
+term = "2023-autumn"
+url = "https://www.moe.gov.cn/srcsite/A26/s8001/202305/t20230506_1058493.html"
+extra = []
+adapter = "history"
+title = "教育部办公厅关于印发2023年中小学教学用书目录的通知"
+access = "direct_file"
+allow = ["www.moe.gov.cn/srcsite/A26/s8001/202305/","hudong.moe.gov.cn/srcsite/A26/s8001/202305/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "MOE-21"
+agency = "教育部"
+level = "national"
+region = "全国"
+term = "2021-autumn"
+url = "https://hudong.moe.gov.cn/srcsite/A26/s8001/202104/t20210419_526998.html"
+extra = []
+adapter = "history"
+title = "教育部办公厅关于印发2021年中小学教学用书目录的通知"
+access = "direct_file"
+allow = ["www.moe.gov.cn/srcsite/A26/s8001/202104/","hudong.moe.gov.cn/srcsite/A26/s8001/202104/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0

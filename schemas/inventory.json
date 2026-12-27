@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DeepArchive 私有 inventory.jsonl 单行",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "record": {
+          "const": "item"
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "title": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "relations": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "attempts": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "reviews": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "missing_parts": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "has_pdf": {
+          "type": "boolean"
+        },
+        "arrived": {
+          "type": "boolean"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "original_pdf": {
+          "type": "boolean"
+        },
+        "verified_pdf": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schema_version",
+        "record",
+        "id",
+        "title",
+        "kind",
+        "scope",
+        "evidence",
+        "files",
+        "relations",
+        "attempts",
+        "reviews",
+        "missing_parts",
+        "sections",
+        "has_pdf",
+        "arrived",
+        "verified",
+        "original_pdf",
+        "verified_pdf"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "record": {
+          "enum": [
+            "source",
+            "snapshot",
+            "acquisition",
+            "target_evidence",
+            "catalog",
+            "catalog_row",
+            "relation",
+            "assessment",
+            "decision",
+            "review",
+            "change_event"
+          ]
+        },
+        "value": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "schema_version",
+        "record",
+        "value"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "type":"object","additionalProperties":false,
+  "required":["suggestion","page","quote","reason"],
+  "properties":{
+    "suggestion":{"enum":["edition","duplicate","companion","unknown"]},
+    "page":{"type":"integer","minimum":1},
+    "quote":{"type":"string","minLength":2,"maxLength":350},
+    "reason":{"type":"string","minLength":1,"maxLength":500},
+    "fields":{"type":"object","additionalProperties":{"type":"string"}}
+  }
+}

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src {% if mode=='live' %}'self'{% else %}'none'{% endif %}; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>{% if demo %}演示数据 · {% endif %}DeepArchive · {% if mode=='shelf' %}离线书架{% elif mode=='live' %}本地管理{% else %}归档报告{% endif %}</title>
+<style>{% include 'style.css' %}</style>
+</head>
+<body data-mode="{{ mode }}" data-prefix="{{ prefix }}">
+<header><div class="wrap top">
+  <div class="brand"><svg viewBox="0 0 42 42" width="38" height="38" aria-hidden="true"><rect width="42" height="42" rx="10" fill="#10584e"/><g stroke="#fcfbf4" stroke-width="3.2" fill="none"><path d="M10 10v21m7-21v21m6-20 7 19"/></g><path d="M10 16h7m8 1 3-1" stroke="#f1bc70" stroke-width="2"/></svg>DeepArchive</div>
+  <nav aria-label="主导航">
+   <button data-tab="books">资料书架</button>
+   {% if mode!='shelf' %}
+   <button data-tab="overview">采集概览</button>
+   <button data-tab="survey">目录与来源</button>
+   <button data-tab="reviews">复核台 <small id="alertCount"></small></button>
+   <button data-tab="events">运行记录</button>
+   {% else %}<a href="../reports/latest/index.html">归档报告 ↗</a>{% endif %}
+  </nav>
+  <div class="local"><i></i>{% if mode=='live' %}本地管理{% else %}离线可用{% endif %}</div>
+</div></header>
+<main class="wrap">
+<div id="demo" hidden>演示数据 · 虚构资料，只用于验收</div>
+<section id="banner" aria-live="polite"></section>
+<div id="liveControls" hidden class="controls">
+ <strong id="liveState">读取进度</strong><span class="grow" id="liveBytes"></span>
+ <button id="pause">暂停</button><button id="resume" class="primary">继续采集</button><button id="retry">重试失败</button><button id="ingest">导入本地目录</button>
+</div>
+<section id="overview" hidden>
+<div class="titlebar"><div><div class="kicker" id="asOf"></div><h1>采集概览</h1></div><div class="actions" id="summaryActions"></div></div>
+<div id="metrics" class="metrics"></div>
+<section class="panel" id="totals"></section>
+<div class="split"><section class="panel"><h2>已核目录内覆盖</h2><div id="coverage"></div></section>
+<section class="panel"><h2>本轮工作</h2><div id="activity"></div></section></div>
+<section class="panel"><h2>首批下载入口对账</h2><div id="first"></div></section>
+<section class="panel"><h2>资料保全</h2><div id="protection"></div></section>
+</section>
+<section id="books" hidden>
+<div class="titlebar"><div><div class="kicker">DEEPARCHIVE &nbsp; / &nbsp; 馆藏检索</div><h1>资料书架</h1></div><span id="bookCounter" class="quiet"></span></div>
+<div id="types" class="types"></div>
+<section class="panel catalog">
+<div class="tools">
+ <label class="search grow"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg><input id="q" type="search" placeholder="搜索题名、学科或 ISBN，例如 七年级 数学 上册" aria-label="关键词"></label>
+ <label class="switch"><input id="hasPdf" type="checkbox">只看本地 PDF</label><button id="reset">重置</button>
+</div>
+<div id="filters" class="filters"></div>
+<div class="line"><span id="found" aria-live="polite"></span><div class="actions"><button id="download" class="sub">导出筛选结果 ↓</button><select id="order" aria-label="排序方式"><option value="home">本地已核验优先</option><option value="date">最近入库</option><option value="title">书名顺序</option></select></div></div>
+<div id="results"></div><div id="pager" class="pager"></div>
+</section></section>
+<section id="survey" hidden><div class="titlebar"><div><div class="kicker">COVERAGE &nbsp; / &nbsp; 证据范围</div><h1>目录与来源</h1></div></div>
+<div class="tabs" id="scopeTabs"></div><div class="panel"><div id="scopeNote"></div><div id="scopeTable"></div></div>
+</section>
+<section id="reviews" hidden><div class="titlebar"><div><div class="kicker">REVIEW &nbsp; / &nbsp; 证据核对</div><h1>复核台</h1></div><div id="reviewLinks"></div></div>
+<div class="panel"><div class="tools"><input id="reviewQuery" class="grow" type="search" aria-label="检索待办" placeholder="查找书名、原因、来源或 ID"><select id="reviewKind" aria-label="异常类型"></select></div><div id="reviewList"></div><div id="reviewPages" class="pager"></div></div></section>
+<section id="events" hidden><div class="titlebar"><div><div class="kicker">TIMELINE &nbsp; / &nbsp; 资料沿革</div><h1>运行记录</h1></div></div>
+<section class="panel"><h2>采集周期</h2><div id="history"></div></section>
+<section class="panel"><h2>时间与批次</h2><div id="batches"></div></section>
+<section class="panel"><h2>复核修订</h2><div id="decisions"></div></section>
+<section class="panel"><h2>最新变化</h2><div id="changes"></div></section></section>
+<footer><strong>DeepArchive</strong><span id="foot"></span><span>本地私有资料 · 时间按上海时区显示</span></footer>
+</main>
+<dialog id="drawer"><div id="drawerBody"></div><button aria-label="关闭详情" id="close">×</button></dialog>
+<dialog id="importForm"><form method="dialog"><h2>导入本地资料</h2><p>只读取指定目录，先预览文件和行级错误。</p>
+<input type="text" id="localPath" placeholder="请选择并粘贴本机目录路径" aria-label="本机目录路径"><pre id="preview"></pre>
+<div class="actions"><button id="cancelImport" type="button">取消</button><button id="tryImport" type="button">预览</button><button id="submitImport" class="primary" type="button" disabled>开始导入</button></div></form></dialog>
+<div id="toast" role="status" hidden></div>
+<script id="data" type="application/json">{{ data | safe }}</script>
+<script>{% include 'ui.js' %}</script>
+</body></html>

@@ -1,0 +1,436 @@
+import json
+import sys
+import zipfile
+from pathlib import Path
+
+import pymupdf as fitz
+import pytest
+from conftest import native, site, title_row
+
+from deeparchive import (
+    archive,
+    backup,
+    engine,
+    ingest,
+    jobs,
+    query,
+    review,
+    shelf,
+    sources,
+    storage,
+    survey,
+    verify,
+)
+from deeparchive.acceptance import acceptance
+from deeparchive.demo import TERM, add_doc, fake_catalog, fake_isbn, fake_source, fixture, pdf
+from deeparchive.storage import ConfigurationError, Pause, Vault, digest, dump, now
+
+
+def test_A07_crash_lease_and_drive_guard(home, tmp_path, monkeypatch):
+    with Vault(home) as v:
+        fake_source(v, "DEMO")
+        v.remember()
+        with pytest.raises(Pause), Vault(home):
+            pass
+        j = v.enqueue("resolve", TERM, "choice")
+        run = jobs.start_run(v, TERM, {})
+        jobs.claim(v, v.one("SELECT * FROM job WHERE id=?", (j,)))
+        f = pdf(v.file("inbox/恢复.pdf"), "演示恢复")
+        cid = sources.candidate(
+            v, "DEMO", "demo://book/恢复.pdf", "演示恢复", "student", "full", TERM, access="local_import"
+        )
+        v.db.commit()
+
+        def lost(*args, **kwargs):
+            raise KeyboardInterrupt()
+
+        with monkeypatch.context() as m:
+            m.setattr(archive, "snapshot", lost)
+            with pytest.raises(KeyboardInterrupt):
+                archive.stage_copy(v, f, cid)
+        assert list(v.file("staging").glob("*.pending"))
+    with Vault(home) as v:
+        jobs.start_run(v, TERM, {})
+        assert v.scalar("SELECT state FROM run WHERE id=?", (run,)) == "interrupted"
+        assert v.scalar("SELECT state FROM job WHERE id=?", (j,)) == "queued"
+        assert archive.recover(v) == 1 and archive.recover(v) == 0
+        assert v.scalar("SELECT count(*) FROM asset") == 1
+        with monkeypatch.context() as m:
+            m.setattr(storage, "space", lambda *args: {"available": 0, "floor": 100, "free": 10})
+            with pytest.raises(Pause):
+                v.room()
+    storage.atomic(
+        storage.settings(), f'home = {dump(str(tmp_path / "已断开的盘"))}\nuuid = "unknown"\n'
+    )
+    with pytest.raises(ConfigurationError):
+        storage.location()
+    assert not (tmp_path / "已断开的盘").exists()
+    for path in (storage.ROOT / "vault", storage.ROOT.parent):
+        with pytest.raises(ConfigurationError):
+            storage.safe_root(path)
+    with pytest.raises(ConfigurationError):
+        storage.inside(home, "../另一本书")
+    with pytest.raises(ConfigurationError):
+        storage.inside(home, "file:other")
+    if sys.platform == "win32":
+        with pytest.raises(ConfigurationError):
+            storage.safe_root(r"\\invalid.example\volume")
+    storage.atomic(storage.settings(), f'home = {dump(str(home))}\nuuid = "unknown"\n')
+    with pytest.raises(ConfigurationError):
+        storage.location()
+
+
+def test_A08_human_override_undo_and_new_evidence(v):
+    ids, _ = fixture(v)
+    r = v.one("SELECT * FROM review WHERE target_id=? AND category='conflict'", (ids["S3"],))
+    rid = r["id"]
+    original = review.show(v, rid)["links"]
+    with pytest.raises(ConfigurationError):
+        review.decide(v, rid, "confirm", " ")
+    first = review.decide(
+        v, rid, "confirm", "实查合成扉页", operator="examiner", correction={"edition": "2028年第1版"}
+    )
+    assert query.Library(v).items[ids["S3"]]["verified_pdf"]
+    review.undo(v, first, "撤销示范")
+    assert review.show(v, rid)["links"] == original
+    assert query.Library(v).items[ids["S3"]]["edition"] == "2030年第1版"
+    with pytest.raises(ConfigurationError):
+        review.undo(v, first, "重复")
+    rejection = review.decide(v, rid, "reject", "已知错版")
+    review.link(v, r["candidate_id"], r["hash"], ids["S3"], "confirmed", "新目录断言同版")
+    assert review.show(v, rid)["links"][0]["match"] == "rejected"
+    assert v.scalar("SELECT count(*) FROM review WHERE severity=0 AND category='conflict'")
+    review.undo(v, rejection, "重评")
+    move = review.decide(v, rid, "reassign", "对照新版本", target=ids["S1"])
+    links = {x["target_id"]: x["match"] for x in review.show(v, rid)["links"]}
+    assert links == {ids["S3"]: "rejected", ids["S1"]: "confirmed"}
+    review.undo(v, move, "实验恢复")
+    assert review.show(v, rid)["links"] == original
+    assert (
+        v.scalar(
+            "SELECT count(*) FROM decision WHERE prev IS NOT NULL AND current IS NOT NULL AND operator IS NOT NULL"
+        )
+        == 6
+    )
+    assert v.scalar("SELECT count(*) FROM decision WHERE undo_of IS NOT NULL") == 3
+    v.sql("UPDATE asset SET technical='failed' WHERE hash=?", (r["hash"],))
+    with pytest.raises(ConfigurationError):
+        review.decide(v, rid, "confirm", "技术异常不能放行")
+
+
+def test_A10_backup_incremental_restore_into_empty_folder(v, tmp_path):
+    ids, c = fixture(v, True)
+    dest = tmp_path / "完整 备份"
+    snap = backup.backup(v, dest, True)
+    assert snap["objects_copied"] == snap["objects"] == 5 and not snap["independent"]
+    assert snap["snapshots_copied"] == 1 and snap["copied"] == 6
+    assert backup.backup(v, dest, True)["copied"] == 0
+    restored = tmp_path / "新库"
+    outcome = backup.restore(dest, restored, snap["id"])
+    assert not outcome["activated"] and outcome["objects"] == 5
+    with pytest.raises(ConfigurationError):
+        backup.restore(dest, restored)
+    with Vault(restored, True) as new:
+        assert new.scalar("PRAGMA integrity_check") == "ok" and new.uuid == v.uuid
+        assert v.all("SELECT * FROM decision") == new.all("SELECT * FROM decision")
+        for row in v.all("SELECT path,hash FROM asset"):
+            assert digest(new.file(row["path"])) == digest(dest / row["path"]) == row["hash"]
+            assert not (dest / row["path"]).samefile(v.file(row["path"]))
+            with fitz.open(new.file(row["path"])) as book:
+                assert len(book) == 6 and book[1].get_text()
+        lib = query.Library(new)
+        assert lib.coverage()["verified_pdf"] == c["verified_pdf"]
+        assert lib.items[ids["T1"]]["verified_pdf"]
+        assert lib.items[ids["S1"]]["companion"] == "paired"
+        assert new.file("shelf/index.html").is_file()
+        assert new.file("reports/latest/inventory.jsonl").is_file()
+
+
+def test_A14_before_catalog_missing_parts_old_version_nonpdf_and_samples(v):
+    files = []
+    for n, name in enumerate(("学生数学甲", "学生数学乙", "学生数学试读"), 1):
+        record = add_doc(
+            v,
+            pdf(v.file(f"cache/{n}.pdf"), name, isbn=fake_isbn(n)),
+            "DEMO",
+            name,
+            "student",
+            role="sample" if n == 3 else "full",
+        )
+        files.append(record)
+        review.match_asset(v, record[1])
+    lib = query.Library(v)
+    assert lib.totals()["pdf"] == 3 and lib.coverage()["denominator"] == 0
+    ids = fake_catalog(v, [title_row(), title_row(2, "学生数学乙")])
+    v.setmeta("rematch", 1)
+    engine.rematch(v)
+    lib = query.Library(v)
+    assert lib.coverage()["denominator"] == lib.coverage()["verified_pdf"] == 2
+    assert lib.totals()["other_pdf"] == 1
+    assert lib.search({"q": "学生数学", "has_pdf": True, "status": "verified"})["total"] == 2
+    assert not v.scalar("SELECT count(*) FROM asset_link WHERE hash=?", (files[2][1],))
+    v.sql("UPDATE candidate SET state='gone',error='模拟下架'")
+    for tid in ids.values():
+        assert shelf.open_item(v, tid, dry=True)[0]["sha256"] in {x[1] for x in files[:2]}
+    ids = fake_catalog(
+        v,
+        [title_row(4, "学生数学丁", total=2), title_row(5, "学生数学戊"), title_row(6, "学生数学己")],
+        name="后补目录",
+    )
+    for n, name in ((4, "学生数学丁"), (5, "学生数学戊")):
+        _, sha, _ = add_doc(
+            v,
+            pdf(
+                v.file(f"cache/{n}.pdf"),
+                name,
+                isbn=fake_isbn(n),
+                edition="2021年第1版" if n == 5 else "2030年第1版",
+            ),
+            "DEMO",
+            name,
+            "student",
+            role="part" if n == 4 else "full",
+            total=2 if n == 4 else 1,
+        )
+        review.match_asset(v, sha)
+    epub = v.file("cache/己.epub")
+    with zipfile.ZipFile(epub, "w") as z:
+        z.writestr("META-INF/container.xml", "<container/>")
+    cid, sha, _ = add_doc(v, epub, "DEMO", "学生数学己", "student")
+    review.link(v, cid, sha, ids["S6"], "confirmed", "例示同版其他格式", manual=True)
+    lib = query.Library(v)
+    assert lib.items[ids["S4"]]["missing_parts"] == [2]
+    assert lib.items[ids["S6"]]["verified"] and not lib.items[ids["S6"]]["original_pdf"]
+    assert lib.coverage()["verified_pdf"] == 2
+    survey.schedule_gaps(v, TERM)
+    engine.local_queue(v, TERM, engine.RESOLVE, jobs.Batches(v))
+    assert {
+        r["ref"]
+        for r in v.all(
+            "SELECT ref FROM job WHERE kind='resolve' AND state='blocked' AND next_check IS NOT NULL"
+        )
+    } == set(ids.values())
+
+
+def test_A17_bootstrap_manifest_path_hash_and_csv_dry_run(v, tmp_path):
+    p = site(v)
+    root = v.file("inbox/bootstrap")
+    root.mkdir()
+    f = pdf(root / "书一.pdf", "学生数学甲")
+    other = pdf(v.file("cache/不应导入.pdf"), "隔离")
+    marker = dict(
+        source_id=p["id"],
+        source_page=p["url"],
+        url="https://books.example/1.pdf",
+        final_url="https://books.example/1.pdf",
+        title="学生数学甲",
+        relative_path="inbox/bootstrap/书一.pdf",
+        sha256=digest(f),
+        bytes=f.stat().st_size,
+        timestamp=now(),
+        status="downloaded",
+        error=None,
+    )
+    invalid = [
+        {**marker, "relative_path": x, "sha256": digest(other), "bytes": other.stat().st_size}
+        for x in ("inbox/../cache/不应导入.pdf", "cache/不应导入.pdf", str(other))
+    ]
+    manifest = root / "manifest.jsonl"
+    records = [
+        marker,
+        {**marker, "status": "skipped"},
+        *invalid,
+        {**marker, "sha256": "0" * 64},
+        {**marker, "status": "failed", "url": "https://books.example/another.pdf"},
+        {**marker, "status": "discovery_failed", "url": p["url"]},
+    ]
+    manifest.write_text("\n".join(map(dump, records)), encoding="utf-8-sig")
+    before = [digest(f), digest(other), digest(manifest)]
+    assert len(ingest.ingest(v, v.file("inbox"), TERM, dry=True)["errors"]) == 4
+    assert not v.scalar("SELECT count(*) FROM asset")
+    for _i in range(2):
+        result = ingest.ingest(v, v.file("inbox"), TERM)
+        assert len(result["errors"]) == 4 and result["retry"] == 2
+        assert (
+            v.scalar("SELECT count(*) FROM asset") == 1
+            and v.scalar("SELECT count(*) FROM acquisition") == 1
+        )
+        assert v.scalar("SELECT count(*) FROM job WHERE kind IN ('download','page')") == 2
+        assert v.scalar("SELECT hash FROM asset") == digest(f)
+    assert [digest(f), digest(other), digest(manifest)] == before
+    original = v.file(v.scalar("SELECT path FROM asset"))
+    pdf(root / "替换.pdf", "另一本")
+    f.write_bytes((root / "替换.pdf").read_bytes())
+    assert len(ingest.ingest(v, v.file("inbox"), TERM)["errors"]) == 6
+    assert digest(original) == before[0]
+    user = tmp_path / "自有书目"
+    user.mkdir()
+    path = pdf(user / "教学研究.pdf", "教学研究")
+    table = user / "书目.csv"
+    table.write_text(
+        "title_raw,kind,source_ref,relative_path,counted,term\n教学研究,teacher,资料说明,教学研究.pdf,1,2030-autumn\n错误,unknown,自带,,0,2030-spring\n",
+        encoding="utf-8-sig",
+    )
+    trial = ingest.ingest(v, user, TERM, dry=True)
+    assert trial["valid_rows"] == 1 and trial["would_import"] == 1 and len(trial["errors"]) == 1
+    assert v.scalar("SELECT count(*) FROM target") == 0
+    for _i in range(2):
+        ingest.ingest(v, user, TERM)
+    assert v.scalar("SELECT count(*) FROM target") == 1 and v.scalar("SELECT count(*) FROM asset") == 2
+    assert digest(path) != digest(original)
+
+
+def test_A18_offline_reattach_clock_source_gone(home, tmp_path, cli_exe):
+    with Vault(home) as v:
+        ids, c = fixture(v, True)
+        tid = ids["S1"]
+        v.sql("UPDATE candidate SET state='gone',error='HTTP 410',checked=?", (now(days=-300),))
+        v.sql("UPDATE asset SET acquired=?", (now(days=-750),))
+        sha = query.Library(v).items[tid]["files"][0]["hash"]
+    # 只重命名本测试刚创建的专用目录。
+    dest = tmp_path / "模拟移盘 新资料"
+    assert home.resolve().parent == dest.resolve().parent == tmp_path.resolve()
+    home.rename(dest)
+
+    def cli(*cmd):
+        return json.loads(native([cli_exe, *cmd, "--offline", "--home", dest, "--json"], cwd=tmp_path))
+
+    result = cli("search", "学生数学甲", "--has-pdf")
+    assert result["total"] == 1 and result["items"][0]["id"] == tid
+    assert len(result["items"][0]["files"]) == 2
+    saved = cli("open", "--id", tid, "--check")
+    assert saved[0]["sha256"] == sha and digest(Path(saved[0]["path"])) == sha
+    page = Path(cli("shelf", "rebuild")["path"]).read_text("utf-8")
+    assert sha in page and str(home) not in page
+    with Vault(dest, True) as r:
+        opened = []
+        shelf.open_item(r, tid, launcher=lambda path: opened.append(archive.inspect_file(path, "pdf")))
+        assert opened == [("pdf", 6)]
+        assert r.scalar("SELECT count(*) FROM candidate WHERE state='gone' AND error='HTTP 410'") >= 2
+
+
+def test_A19_zip_members_version_collision_traversal_and_ratio(v):
+    zpath = v.file("cache/多文件.zip")
+    a = pdf(v.file("cache/原.pdf"), "课本甲").read_bytes()
+    b = pdf(v.file("cache/新.pdf"), "课本乙").read_bytes()
+    with zipfile.ZipFile(zpath, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        for name, content in [
+            ("甲/同名.pdf", a),
+            ("乙/同名.pdf", b),
+            ("../escape.pdf", a),
+            ("dir/../../out.pdf", b),
+            ("C:/other.pdf", b),
+            ("命令.exe", a),
+            ("异常.pdf", b"0" * 1024 * 1024),
+            ("空文件.pdf", b""),
+        ]:
+            z.writestr(name, content)
+    cid, sha, _ = add_doc(v, zpath, "DEMO", "附件", "bundle")
+    assert archive.unpack(v, sha, cid) == 2
+    records = v.all("SELECT hash,member FROM acquisition WHERE parent=?", (sha,))
+    assert len({x["hash"] for x in records}) == 2 and len({x["member"] for x in records}) == 2
+    assert v.scalar("SELECT count(*) FROM quarantine") == 6
+    assert not (v.home / "escape.pdf").exists() and not (v.home.parent / "out.pdf").exists()
+    assert not list(v.home.rglob("*.exe"))
+
+
+def test_A21_airgap_model_off_and_same_url_replacement(v, monkeypatch):
+    def forbidden(*args, **kw):
+        pytest.fail("离线不允许外部请求或模型")
+
+    monkeypatch.setattr(jobs, "make_client", forbidden)
+    monkeypatch.setattr(verify, "ocr_info", forbidden)
+    monkeypatch.setattr(verify, "restricted_run", forbidden)
+    v.cfg["ai"].update(enabled=True, command=[sys.executable, "-c", "raise SystemExit(3)"])
+    f = v.file("inbox/同名数学.pdf")
+    for year in (2023, 2026):
+        pdf(f, "配对待查", edition=f"{year}年第1版")
+        assert engine.pipeline(v, TERM, offline=True) == 0
+    assert not v.cfg["ai"]["enabled"]
+    items = query.Library(v).search({"q": "同名数学", "has_pdf": True})
+    assert items["total"] == 2 and not any(x["verified"] for x in items["items"])
+    assert v.scalar("SELECT count(*) FROM review WHERE category='revision'") == 1
+    assert len({shelf.open_item(v, x["id"], dry=True)[0]["sha256"] for x in items["items"]}) == 2
+
+
+def test_A22_corrupt_original_offline_backup_and_index_limits(v, tmp_path):
+    fixture(v, True)
+    v.sql("UPDATE candidate SET state='gone',error='HTTP 404'")
+    index = backup.backup(v)
+    with pytest.raises(ConfigurationError, match="无法恢复正文"):
+        backup.restore(index["location"], tmp_path / "不可还原")
+    dest = tmp_path / "副本"
+    full = backup.backup(v, dest, True)
+    asset = v.one("SELECT * FROM asset LIMIT 1")
+    f = v.file(asset["path"])
+    f.write_bytes(b"damaged")
+    with pytest.raises(ConfigurationError):
+        shelf.pdf_path(v, asset["id"])
+    result = verify.verify_all(v)
+    assert result["corrupt"] == result["repaired"] == 1 and not result["errors"]
+    assert digest(f) == asset["hash"]
+    assert (
+        v.file(v.scalar("SELECT path FROM quarantine WHERE hash=?", (asset["hash"],))).read_bytes()
+        == b"damaged"
+    )
+    assert v.scalar("SELECT repair FROM integrity_scan WHERE hash=?", (asset["hash"],)) == full["id"]
+    (dest / asset["path"]).write_bytes(b"bad-copy")
+    with pytest.raises(ConfigurationError):
+        backup.verify_backup(dest)
+    f.write_bytes(b"also-damaged")
+    assert verify.verify_all(v)["errors"] == [asset["id"]]
+    with pytest.raises(ConfigurationError):
+        shelf.pdf_path(v, asset["id"])
+
+
+def test_A24_standards_and_catalog_cannot_prove_textbook_acceptance(v):
+    fake_catalog(v, [title_row(1, "示例标准", kind="standard")])
+    _, sha, _ = add_doc(
+        v, pdf(v.file("cache/课标.pdf"), "示例标准", isbn=fake_isbn(1)), "DEMO", "示例标准", "standard"
+    )
+    review.match_asset(v, sha)
+    add_doc(v, pdf(v.file("cache/目录.pdf"), "示例目录"), "DEMO", "示例目录", "catalog", role="catalog")
+    rec = acceptance(v)["results"]
+    lib = rec["archive"]["counts"]
+    assert lib["standard"] == 1 and lib["pdf"] == 2 and lib["student"] == lib["teacher"] == 0
+    assert rec["archive"]["status"] != "passed"
+    assert (
+        rec["complete"]["status"] == "blocked"
+        and rec["complete"]["counts"]["confidence"] == "分母未确认"
+    )
+
+
+def test_local_ai_requires_verbatim_evidence_and_fails_closed(v):
+    pages = {"1": "星野模拟出版社 2030年第1版"}
+    advice = dict(suggestion="edition", quote="2030年第1版", reason="版权页", page=1)
+
+    def run(item):
+        import base64
+
+        encoded = base64.b64encode(dump(item).encode()).decode()
+        program = "import base64,sys;sys.stdout.buffer.write(base64.b64decode('" + encoded + "'))"
+        return verify.advise(pages, {"enabled": True, "command": [sys.executable, "-c", program]})
+
+    assert run(advice) == advice and run({**advice, "page": 2}) is None
+    assert run({**advice, "extra": True}) is None
+    assert verify.advise(pages, {"enabled": False}) is None
+
+
+def test_verified_manifests_without_original_database(home, tmp_path):
+    with Vault(home) as v:
+        fixture(v, True)
+        objs = v.all("SELECT id,hash,path FROM asset ORDER BY id")
+        v.file("manifests/incomplete.jsonl").write_bytes(b'{"path":"../untrusted"}\ninvalid\n')
+    dest = tmp_path / "仅文件重建"
+    # 模拟 SQLite 丢失。历史清单与内容寻址对象仍完好。
+    db = home / "db/archive.sqlite3"
+    db.rename(db.with_name("unavailable.sqlite3"))
+    result = backup.reindex(home, dest, TERM)
+    assert len(result["errors"]) == 2 and result["objects"] == 5 and not result["activated"]
+    with Vault(dest, True) as new:
+        assert new.all("SELECT id,hash,path FROM asset ORDER BY id") == objs
+        assert not new.scalar("SELECT count(*) FROM decision")
+        assert query.Library(new).totals()["pdf"] == 5 and query.Library(new).totals()["student"] == 0
+        assert shelf.open_item(new, objs[0]["id"], dry=True)[0]["sha256"] == objs[0]["hash"]
+        assert new.scalar("SELECT count(*) FROM review WHERE category='recovery'") == 1
+        assert new.file("shelf/index.html").exists()

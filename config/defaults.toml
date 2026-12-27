@@ -1,0 +1,19 @@
+[network]
+concurrency = 3
+interval = 2.0
+timeout = 50
+retries = 3
+
+[storage]
+reserve_gib = 5.0
+reserve_fraction = 0.05
+
+[verify]
+sample_percent = 5
+ocr = true
+ocr_seconds = 90
+ocr_mib = 768
+
+[ai]
+enabled = false
+command = []
