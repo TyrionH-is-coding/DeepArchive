@@ -1,10 +1,14 @@
 """本地保全。每个快照对应一致的索引，原始字节按内容增量复制。"""
 
 import contextlib
+import gzip
 import os
 import shutil
 import subprocess
+import tempfile
 import uuid
+import zlib
+from pathlib import Path
 
 from .archive import object_path
 from .storage import (
@@ -13,6 +17,7 @@ from .storage import (
     Pause,
     Vault,
     atomic,
+    compress_copy,
     connect,
     copy_db,
     digest,
@@ -77,6 +82,85 @@ def _valid(root, row):
     return path.is_file() and path.stat().st_size == row["bytes"] and digest(path) == row["hash"]
 
 
+def _save_database(v, folder, compact):
+    """Only the app's new automatic snapshots use gzip. Never rewrite existing sets."""
+    if not compact:
+        raw = folder / "archive.sqlite3"
+        copy_db(v.db, raw)
+        return {"schema_version": 1, "database": digest(raw)}
+    folder.mkdir(parents=True, exist_ok=False)
+    packed = folder / "archive.sqlite3.gz"
+    with tempfile.TemporaryDirectory(dir=folder, prefix="sqlite-") as tmp:
+        raw = Path(tmp) / "archive.sqlite3"
+        copy_db(v.db, raw)
+        compress_copy(raw, packed)
+        return {
+            "schema_version": 2,
+            "database": digest(raw),
+            "database_bytes": raw.stat().st_size,
+            "database_gzip": digest(packed),
+        }
+
+
+def _database_size(data, folder):
+    if data.get("schema_version") == 1:
+        return inside(folder, "archive.sqlite3").stat().st_size
+    if data.get("schema_version") == 2 and data["kind"] == "index":
+        n = data.get("database_bytes")
+        if type(n) is int and n > 0 and n % 512 == 0:
+            return n
+    raise ConfigurationError("备份格式版本或数据库长度无效")
+
+
+def _unpack_database(data, folder, out):
+    size = _database_size(data, folder)
+    packed = inside(folder, "archive.sqlite3.gz")
+    if not packed.is_file() or digest(packed) != data.get("database_gzip"):
+        raise ConfigurationError("压缩索引校验失败")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(".index-" + uid())
+    try:
+        with gzip.open(packed, "rb") as source, tmp.open("xb") as target:
+            remaining = size
+            while remaining:
+                block = source.read(min(remaining, MIB))
+                if not block:
+                    raise ConfigurationError("压缩索引不完整")
+                target.write(block)
+                remaining -= len(block)
+            if source.read(1):
+                raise ConfigurationError("压缩索引超出清单长度")
+            target.flush()
+            os.fsync(target.fileno())
+        if digest(tmp) != data["database"] or out.exists():
+            raise ConfigurationError("索引复算失败或目标已存在")
+        os.rename(tmp, out)
+    except (gzip.BadGzipFile, EOFError, zlib.error) as exc:
+        raise ConfigurationError("压缩索引无法解码") from exc
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+@contextlib.contextmanager
+def _database(data, folder, work=None):
+    from .storage import preferences
+
+    size = _database_size(data, folder)
+    if data["schema_version"] == 1:
+        db = inside(folder, "archive.sqlite3")
+        if digest(db) != data["database"]:
+            raise ConfigurationError("备份索引校验失败")
+        yield db
+        return
+    temp = safe_root(work or tempfile.gettempdir())
+    if size + MIB > space(temp, preferences(temp))["available"]:
+        raise Pause("没有足够的临时空间验证压缩索引")
+    with tempfile.TemporaryDirectory(dir=temp, prefix="deeparchive-check-") as tmp:
+        db = Path(tmp) / "archive.sqlite3"
+        _unpack_database(data, folder, db)
+        yield db
+
+
 def backup(v, to=None, full=False):
     v.db.commit()
     if full and not to:
@@ -109,15 +193,15 @@ def backup(v, to=None, full=False):
                     raise ConfigurationError("已有备份文件损坏或与主库硬链接，换空目录保全")
             else:
                 pending.append(item)
-    size = sum(row["bytes"] for row in pending) + 3 * v.path.stat().st_size + MIB
+    db_bytes = v.scalar("PRAGMA page_count") * v.scalar("PRAGMA page_size")
+    size = sum(row["bytes"] for row in pending) + 3 * max(v.path.stat().st_size, db_bytes) + MIB
     if size > space(base, v.cfg)["available"]:
         raise Pause("备份目标可用空间不足")
     if not marker.is_file():
         atomic(marker, v.uuid)
     bid = uid()
     folder = inside(base, f"sets/{bid}")
-    db = folder / "archive.sqlite3"
-    copy_db(v.db, db)
+    index = _save_database(v, folder, compact=not to and not full)
     for row in pending:
         _copy(v.file(row["path"]), inside(base, row["path"]), row["hash"])
     audit = folder / "records.jsonl"
@@ -131,6 +215,7 @@ def backup(v, to=None, full=False):
             "target_evidence",
             "relation",
             "decision",
+            "search_scope",
             "change_event",
         ):
             for record in v.sql("SELECT * FROM " + table):
@@ -138,19 +223,18 @@ def backup(v, to=None, full=False):
     kind = "full" if full else "index"
     manifest = folder / "manifest.json"
     data = dict(
-        schema_version=1,
+        **index,
         at=now(),
         id=bid,
         vault=v.uuid,
         kind=kind,
         objects=entries,
         snapshots=snapshots if full else [],
-        database=digest(db),
         records=digest(audit),
     )
     atomic(manifest, dump(data))
     atomic(folder / "manifest.sha256", digest(manifest))
-    verified = verify_backup(base, bid)
+    verified = verify_backup(base, bid, work=v.file("cache"))
     atomic(inside(base, "LATEST-" + kind), bid)
     atomic(inside(base, "LATEST"), bid)
     separate = bool(full and independent(v.home, base))
@@ -200,13 +284,12 @@ def _read(base, bid=None):
     return data, folder
 
 
-def verify_backup(source, bid=None):
+def verify_backup(source, bid=None, *, work=None):
     base = safe_root(source)
     data, folder = _read(base, bid)
-    db = inside(folder, "archive.sqlite3")
-    if digest(db) != data["database"] or digest(inside(folder, "records.jsonl")) != data["records"]:
+    if digest(inside(folder, "records.jsonl")) != data["records"]:
         raise ConfigurationError("备份索引或审计校验失败")
-    with contextlib.closing(connect(db, True)) as conn:
+    with _database(data, folder, work) as db, contextlib.closing(connect(db, True)) as conn:
         if (
             conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
             or conn.execute("PRAGMA foreign_key_check").fetchone()
@@ -252,13 +335,16 @@ def restore(source, to, bid=None, *, index_only=False):
 
     rows = data["objects"] + data["snapshots"] if not index_only else []
     if (
-        sum(row["bytes"] for row in rows) + (folder / "archive.sqlite3").stat().st_size
+        sum(row["bytes"] for row in rows) + _database_size(data, folder)
         > space(dest, preferences(dest))["available"]
     ):
         raise Pause("恢复盘可用空间不足")
     for row in rows:
         _copy(inside(base, row["path"]), inside(dest, row["path"]), row["hash"])
-    _copy(folder / "archive.sqlite3", dest / "db/archive.sqlite3", data["database"])
+    if data["schema_version"] == 2:
+        _unpack_database(data, folder, dest / "db/archive.sqlite3")
+    else:
+        _copy(folder / "archive.sqlite3", dest / "db/archive.sqlite3", data["database"])
     from .reports import report
     from .verify import verify_all
 

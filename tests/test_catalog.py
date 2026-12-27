@@ -26,6 +26,12 @@ def test_A02_replay_demo_pair_and_history(v):
         assert s[ids["T1"]]["access"] == "restricted" and s[ids["T2"]]["access"] == "missing"
         report(v, history=True)
     before = v.file("reports/runs/" + v.run_id + "/coverage.json")
+    import gzip
+
+    with gzip.open(before.parent / "inventory.jsonl.gz", "rb") as stream:
+        assert stream.read() == v.file("reports/latest/inventory.jsonl").read_bytes()
+    assert '"compressed_inventory":true' in (before.parent / "index.html").read_text("utf-8")
+    assert '"compressed_inventory":true' not in v.file("reports/latest/index.html").read_text("utf-8")
     for _i in range(2):
         ids, c = fixture(v, True)
         assert expected(c, True) == (6, 5, 4, 4, 3, 3, 2, 1, 1)
@@ -315,3 +321,185 @@ def test_A03_docx_carries_only_documented_merged_fields(tmp_path):
     assert len(rows) == 2
     assert rows[-1].data["publisher"] == "星星教育出版社" and rows[-1].data["subject"] == "数学"
     assert rows[-1].data.get("code") is None and rows[-1].cells[3] is None
+
+
+def test_bulletin_grade_is_scoped_to_current_table_and_honors_row_grade(tmp_path):
+    from deeparchive.bulletins import bulletin_rows
+
+    path = tmp_path / "教材表.html"
+    path.write_text(
+        """<table><tr><td colspan="2">秋季高中教科书目录－－高二</td></tr>
+        <tr><td>版别</td><td>书名</td></tr>
+        <tr><td>星星</td><td>高中历史（含融媒体学习卡）</td></tr></table>
+        <table><tr><td colspan="3">秋季高中教辅目录－－高二</td></tr>
+        <tr><td>版别</td><td>书名</td><td>年级</td></tr>
+        <tr><td>星星</td><td>必修单元练习</td><td>高一</td></tr></table>""",
+        encoding="utf8",
+    )
+    a, b = bulletin_rows(path, {"agency": "示例学校", "title": "选用目录"})
+    assert a.data["stage"] == "普通高中" and a.data["grade"] == "高二"
+    assert catalog.metadata(a.data)["medium"] == "融媒体学习卡"
+    assert b.data["grade"] == "高一" and not b.data["counted"]
+    assert catalog.classify_row(b.data, b.section, "school")[0] == "exercise"
+
+
+def test_grouped_publisher_price_sheet_does_not_infer_from_serial_or_cross_heading(tmp_path):
+    from deeparchive.bulletins import grouped_prices
+
+    file = tmp_path / "分组定价.xls"
+    wb = xlwt.Workbook()
+    for i in range(2):
+        ws = wb.add_sheet(str(i))
+        for row, values in enumerate(
+            [
+                ["序号", "书名", "印张", "开本", "定价"],
+                ["一、甲出版社（六三）"] if i == 0 else [1, "未知", 8, "大16开", 12],
+                [2, "科学六上（含学习卡）", 8, "大16开", 9.5],
+                ["二、新分组（未知）"],
+                [3, "数学七上", 6, "16开", 8],
+            ]
+        ):
+            for col, x in enumerate(values):
+                ws.write(row, col, x)
+    wb.save(str(file))
+    rows = list(grouped_prices(file, {"title": "示例价目表"}))
+    assert len(rows) == 8 and rows[0].exclusion and all(r.issue for r in rows[2:])
+    a = rows[1].data
+    assert a["price"] == "9.5" and a["publisher"] == "甲出版社" and a["counted"] == 0
+    assert "isbn" not in a and "code" not in a
+    assert a["group_locator"] == "0/p1/r2" and a["specification"] == "大16开"
+    book = catalog.metadata(a)
+    assert (book["grade"], book["volume"], book["stage"], book["medium"]) == (
+        "六年级",
+        "上册",
+        "小学",
+        "学习卡",
+    )
+
+
+def test_supplement_statement_is_not_a_title_and_header_does_not_cross_pages(tmp_path):
+    from deeparchive.bulletins import supplement_scopes
+
+    filename = tmp_path / "学科配套.pdf"
+    with fitz.open() as doc:
+        page = doc.new_page()
+        for i, values in enumerate(
+            [["一、同步练习类"], ["学科", "适用版本", "出版单位"], ["中学物理", "星野版", "示例社"]]
+        ):
+            for j, s in enumerate(values):
+                page.insert_text((50 + j * 130, 80 + i * 30), s, fontname="china-s")
+        page = doc.new_page()
+        for j, s in enumerate(["高中地理", "甲版", "示例社"]):
+            page.insert_text((50 + j * 130, 80), s, fontname="china-s")
+        doc.save(filename)
+    a, b = list(supplement_scopes(filename, {"title": "某市推荐教辅目录"}))
+    assert a.exclusion and "title_raw" not in a.data and not a.data["counted"]
+    assert a.data["applicability"]["适用版本"] == "星野版" and b.page == 2 and b.issue
+    assert catalog.classify_row({"title_raw": "高中地理必修一（含配套光盘）"}, "教科书", "school") == (
+        "student",
+        "national_course",
+        None,
+    )
+    assert catalog.classify_row({"title_raw": "高中地理配套材料"}, "教科书", "school")[2]
+
+
+def test_district_subject_and_stage_listings_keep_merged_authors_and_show_missing_title(tmp_path):
+    from deeparchive.bulletins import district_rows
+
+    path = tmp_path / "区级公示.html"
+    path.write_text(
+        """<table><tr><th>学段</th><th>科目名称</th><th>教材类别</th><th>出版社</th><th>主编</th><th>册次</th><th>备注</th></tr>
+    <tr><td rowspan="2">小学</td><td>数学</td><td>教科书</td><td rowspan="2">模拟出版社</td><td rowspan="2">甲</td><td>一至六年级上下册</td><td>2024年版</td></tr>
+    <tr><td>科学</td><td>教科书</td><td>四年级全一册</td><td></td></tr></table>
+    <table><tr><td colspan="4">初中教育教学用书目录</td></tr><tr><td>序号</td><td>学科</td><td>版本</td><td>书名</td></tr>
+    <tr><td>1</td><td>物理</td><td>示例社</td><td>物理实验</td></tr></table>""",
+        encoding="utf-8",
+    )
+    a, b, c = list(district_rows(path, {"title": "实验区选用表", "agency": "模拟教育局"}))
+    assert not a.issue and not b.issue and not c.issue and not a.data["counted"]
+    assert a.data["revision_year"] == "2024" and "title_basis" in a.data
+    volumes = list(catalog.expand(a))
+    assert (
+        len(volumes) == 12
+        and volumes[-1].data["grade"] == "六年级"
+        and volumes[-1].data["volume"] == "下册"
+    )
+    assert (
+        b.data["author"] == "甲"
+        and b.data["publisher"] == "模拟出版社"
+        and not b.data.get("revision_year")
+    )
+    assert (
+        c.data["stage"] == "初中" and c.data["title_raw"] == "物理实验" and "title_basis" not in c.data
+    )
+
+
+def test_auxiliary_register_stays_out_of_course_and_distinguishes_applied_version(tmp_path):
+    from deeparchive.bulletins import auxiliary_register
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["示例教辅选用目录"])
+    ws.append(["学科", "教辅名称", "版本", "出版单位"])
+    ws.append(["英语", "单元自测", "甲版", "乙社"])
+    path = tmp_path / "校级参考.xlsx"
+    wb.save(path)
+    a, b = list(auxiliary_register(path, {"agency": "示例区"}, "普通高中教辅"))
+    assert a.exclusion and not b.issue and b.data["publisher"] == "乙社"
+    assert b.data["paired_version"] == "甲版" and b.data["kind"] == "exercise"
+    assert b.data["stage"] == "普通高中" and not b.data["counted"]
+
+
+def test_only_known_unambiguous_joint_publisher_aliases_are_split(monkeypatch):
+    p = {"甲公司": {"name": "甲公司"}, "乙机构": {"name": "乙机构"}, "丙企业": {"name": "丙企业"}}
+    monkeypatch.setattr(catalog, "publishers", lambda: p)
+    assert catalog.joint_publishers("甲公司．乙机构") == ("甲公司", "乙机构")
+    assert catalog.joint_publishers("甲公司丙企业") == ("甲公司", "丙企业")
+    assert not catalog.joint_publishers("甲公司丁机构")
+    p["甲公司乙机构"] = {"name": "公司联合体"}
+    assert not catalog.joint_publishers("甲公司乙机构")
+
+
+def test_auxiliary_merged_serial_and_declared_set_count_are_not_book_ids(tmp_path):
+    from deeparchive.bulletins import auxiliary_register, publisher_column
+
+    path = tmp_path / "练习清单.xlsx"
+    wb = openpyxl.Workbook()
+    sheet = wb.active
+    sheet.append(["序号", "学科及配套教材版本", "适用年级", "册数", "教辅材料名称", "出版社"])
+    sheet.append(["001", "数学-模拟版", "五至六年级", 2, "数学五年级上册", "实验社"])
+    sheet.append([None, None, None, None, "数学五年级下册", None])
+    for col in (1, 2, 3, 4, 6):
+        sheet.merge_cells(start_row=2, start_column=col, end_row=3, end_column=col)
+    wb.save(path)
+    a, b = list(auxiliary_register(path, {"agency": "示例局"}, "义教教辅目录"))
+    assert not a.issue and not b.issue
+    assert b.data["grade"] == "五年级" and b.data["applicable_grades"] == "五至六年级"
+    assert b.data["paired_version"] == "模拟版" and b.data["subject"] == "数学"
+    assert b.data["group_serial"] == "001" and "code" not in b.data and "total" not in b.data
+    sheet["D2"] = 3
+    wb.save(path)
+    assert all(r.issue for r in auxiliary_register(path, {"agency": "示例局"}, "义教教辅目录"))
+    assert publisher_column("模拟研究院 示例出版社（B版）") == {
+        "credited_unit": "模拟研究院",
+        "publisher": "示例出版社",
+        "series": "B版",
+    }
+    assert publisher_column("甲出版社　乙出版社")["publisher"] == "甲出版社、乙出版社"
+
+
+def test_reviewed_publisher_credits_keep_history_and_distinct_urls(v):
+    for name in ("示例研究院甲社", "甲社"):
+        v.sql("INSERT INTO publisher(name,basis) VALUES(?,?)", (name, "row:old"))
+    v.event(
+        "publisher.corrected",
+        "示例研究院甲社",
+        basis="row:old",
+        units=["甲社"],
+        reason="表中编写方和出版者列混排",
+    )
+    by_name = {x["name"]: x for x in catalog.publisher_ledger(v)}
+    assert by_name["甲社"]["aliases"]["示例研究院甲社"] == "row:old"
+    assert "示例研究院甲社" not in by_name
+    v.sql("UPDATE publisher SET url='https://demo.example/' WHERE name='示例研究院甲社'")
+    assert any(x["name"] == "示例研究院甲社" for x in catalog.publisher_ledger(v))

@@ -58,3 +58,9 @@ $da = '.\.venv\Scripts\deeparchive.exe'
 `reports/latest/catalogs.csv` 按学期、辖区、层级、目录类型、表标题和来源哈希归并。相同附件从多处取得时，`provenance` 保留每个来源和快照 ID。逻辑行 `observed` 等于 `parsed`、`pending`、`excluded` 之和。缺少独立表数依据时 `expected` 留空。解析结果互相矛盾时保留较少的已解析数和较多的待核数，标注 `partial`。在 `inventory.jsonl` 按目录 ID 和行定位符回查单元格。选用通知与目录齐全是两个独立判断。
 
 必修、选择性必修和选修分别比较课程类型及完整模块编号。出版社标明的旧版和新版分别保留。旧规则产生的自动近似配对在发现课程冲突后退出候选，原关联、排除理由和变更记录保留。自动清理不会覆盖人工复核。版权页列出多次版次时需按本次印刷核对，不以最早版次代填。
+
+## 检索范围和表格证据
+
+第 003 号迁移增加 `search_scope`。同一周期的多个目标可能检索同一批来源，新的 `job.checkpoint` 与 `discovery_attempt.evidence` 以 `rounds[].source_set` 引用有序的来源 ID 列表。命中项、时间、检索范围与失败原因仍逐条记录。读取单条记录可调用 `storage.expand_evidence(v, raw)`，该函数会复核来源列表指纹，同时兼容旧记录的内联 `sources`。查询接口和 JSONL 清单继续返回完整列表。
+
+同一单元格并列编写机构与出版单位时，将原始单元格保留在目录行，另记 `credited_unit`，不推定该机构就是主编。两家单位仅以空白相隔时保留 `unresolved_credit`，防止跨期同名线索因标点清理被错配。已复核的出版社登记纠正使用 `publisher.corrected` 事件，须匹配原行依据。独立来源或网站优先保留。

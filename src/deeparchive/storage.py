@@ -2,6 +2,7 @@
 
 import contextlib
 import ctypes
+import gzip
 import hashlib
 import json
 import os
@@ -61,9 +62,53 @@ def key(*values):
     return hashlib.sha256(dump(values).encode()).hexdigest()
 
 
+def compact_evidence(v, proof):
+    """Deduplicate the ordered list only. Preserve hits and dates for each attempt."""
+    if not proof.get("rounds"):
+        return dump(proof)
+    rounds = []
+    for step in proof["rounds"]:
+        if not isinstance(step, dict) or not isinstance(step.get("sources"), list):
+            rounds.append(step)
+            continue
+        step = step.copy()
+        sources = step.pop("sources")
+        sid = key(sources)
+        v.sql("INSERT OR IGNORE INTO search_scope(id,sources) VALUES (?,?)", (sid, dump(sources)))
+        step["source_set"] = sid
+        rounds.append(step)
+    return dump({**proof, "rounds": rounds})
+
+
+def expand_evidence(v, raw, cache=None):
+    proof = parse(raw)
+    if cache is None:
+        cache = {}
+    for step in proof.get("rounds", []):
+        if not isinstance(step, dict) or "source_set" not in step:
+            continue
+        sid = step.pop("source_set")
+        if sid not in cache:
+            refs = parse(v.scalar("SELECT sources FROM search_scope WHERE id=?", (sid,)))
+            if not isinstance(refs, list) or key(refs) != sid:
+                raise ConfigurationError("检索记录引用的来源集合缺失或损坏")
+            cache[sid] = refs
+        step["sources"] = cache[sid].copy()
+    return proof
+
+
 def digest(path):
     with Path(path).open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def compress_copy(source, dest):
+    """A streamed gzip file that contains no user path or local timestamps."""
+    with source.open("rb") as f, dest.open("xb") as out:
+        with gzip.GzipFile(filename="", mode="wb", fileobj=out, compresslevel=1, mtime=0) as writer:
+            shutil.copyfileobj(f, writer, MIB)
+        out.flush()
+        os.fsync(out.fileno())
 
 
 def atomic(path, data):
@@ -245,6 +290,12 @@ def migrate(db, home):
         if n <= v:
             continue
         if v:
+            required = (
+                db.execute("PRAGMA page_count").fetchone()[0]
+                * db.execute("PRAGMA page_size").fetchone()[0]
+            )
+            if required + MIB > space(home, preferences(home))["available"]:
+                raise Pause("数据库升级前的一致性备份空间不足")
             copy_db(db, home / "backups" / f"schema-{v}-{uid()}.sqlite3")
         db.executescript(
             "BEGIN IMMEDIATE;\n"

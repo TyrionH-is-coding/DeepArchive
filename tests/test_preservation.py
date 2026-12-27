@@ -574,3 +574,97 @@ def test_A19_damaged_rar_stays_blocked_and_recoverable(v):
     assert v.scalar("SELECT count(*) FROM review WHERE category='format' AND hash=?", (sha,)) == 1
     assert not v.scalar("SELECT 1 FROM acquisition WHERE parent=?", (sha,))
     assert digest(v.file(archive.object_path(sha, "rar"))) == sha
+
+
+def test_A05_font_mapping_controls_are_not_bibliographic_evidence(v, monkeypatch):
+    assert not verify.illegible_text("第1课\t我们的城市\n[Python] 使用 ISBN，练一练。" * 5)
+    assert verify.illegible_text("abc\ufffd\ufffd" * 6)
+    original = fitz.Page.get_text
+    path = pdf(v.file("cache/异常文字层.pdf"), "有文字层的书", isbn=fake_isbn(2))
+
+    def invalid_mapping(page, *args, **kwargs):
+        if page.number == 0:
+            return ("q!@#$\x81\x9a" * 15) + " ISBN " + fake_isbn(3)
+        return original(page, *args, **kwargs)
+
+    monkeypatch.setattr(fitz.Page, "get_text", invalid_mapping)
+    monkeypatch.setattr(verify, "ocr_pages", lambda *args: {})
+    ev = verify.inspect_pdf(path, v.home / "cache", v.cfg)
+    assert ev["illegible_text_pages"] == [1] and ev["ocr_error"]
+    assert fake_isbn(3) not in ev["isbn"] and not ev["sample"]["1"]
+    monkeypatch.setattr(verify, "ocr_pages", lambda *args: {0: "已识别的标题"})
+    ev = verify.inspect_pdf(path, v.home / "cache", v.cfg)
+    assert ev["ocr_pages"] == [1] and not ev["ocr_error"]
+    assert ev["sample"]["1"] == "已识别的标题" and fake_isbn(3) not in ev["isbn"]
+
+
+def test_long_leaders_and_incomplete_exercise_contents(v):
+    path = pdf(v.file("cache/练习部分.pdf"), "配套活动册", pages=8)
+    cid, sha, _ = add_doc(v, path, "SYN", "配套活动册", "exercise", role="companion")
+    ev = storage.parse(v.scalar("SELECT evidence FROM asset WHERE hash=?", (sha,)))
+    ev["sample"]["2"] = "目录\n第一单元" + " " * 6000 + "导语\n课时作业……21\n参考答案……32"
+    assert verify.toc_warnings(ev) == [{"page": 2, "printed": [21, 32]}]
+    verify.apply_analysis(v, sha, ev, TERM)
+    assert v.scalar("select role from candidate where id=?", (cid,)) == "excerpt"
+    assert v.scalar("select blocking from asset where hash=?", (sha,)) == 1
+    assert v.scalar("select category from review where hash=?", (sha,)) == "excerpt"
+    assert not verify.toc_warnings(
+        {"pages": 6, "landscape_pages": 6, "sample": {"1": "目录\n第一节……10\n第二节……12"}}
+    )
+
+
+def test_compressed_automatic_index_legacy_reader_and_tampering(v, tmp_path):
+    fixture(v, True)
+    before = v.scalar("select count(*) from decision")
+    legacy = backup.backup(v, tmp_path / "指定索引")
+    assert backup.verify_backup(legacy["location"])["kind"] == "index"
+    snap = backup.backup(v)
+    base = Path(snap["location"])
+    folder = base / "sets" / snap["id"]
+    manifest = folder / "manifest.json"
+    data = json.loads(manifest.read_text("utf-8"))
+    file = folder / "archive.sqlite3.gz"
+    assert not (folder / "archive.sqlite3").exists() and file.stat().st_size < data["database_bytes"]
+    restored = tmp_path / "独立空库"
+    result = backup.restore(base, restored, index_only=True)
+    assert result["objects"] == 0 and result["index_only"] and not result["activated"]
+    with Vault(restored, readonly=True) as copy:
+        assert copy.scalar("pragma integrity_check") == "ok"
+        assert copy.scalar("select count(*) from decision") == before
+        assert not copy.scalar("select count(*) from asset where technical='passed'")
+    raw = manifest.read_bytes()
+    data["database_bytes"] -= 512
+    storage.atomic(manifest, dump(data))
+    storage.atomic(folder / "manifest.sha256", digest(manifest))
+    with pytest.raises(ConfigurationError, match="超出清单长度"):
+        backup.verify_backup(base)
+    storage.atomic(manifest, raw)
+    storage.atomic(folder / "manifest.sha256", digest(manifest))
+    original = file.read_bytes()
+    file.write_bytes(original[:-10])
+    with pytest.raises(ConfigurationError, match="压缩索引校验失败"):
+        backup.restore(base, tmp_path / "不可恢复", index_only=True)
+    assert not (tmp_path / "不可恢复").exists()
+    assert backup.verify_backup(legacy["location"])["verified"]
+
+
+def test_same_search_scope_keeps_independent_history_and_loads_legacy_json(v):
+    from deeparchive.storage import compact_evidence, expand_evidence
+
+    sources = [f"TEST-{i}" for i in range(80)]
+    inputs = [
+        {"checked": f"2026-12-{d:02}", "rounds": [{"round": 1, "sources": sources, "hits": [str(d)]}]}
+        for d in (12, 13)
+    ]
+    jsons = [compact_evidence(v, p) for p in inputs]
+    assert all(len(raw) < len(dump(p)) for raw, p in zip(jsons, inputs, strict=True))
+    assert v.scalar("SELECT count(*) FROM search_scope") == 1
+    cache = {}
+    copies = [expand_evidence(v, raw, cache) for raw in jsons]
+    assert copies == inputs and len(cache) == 1
+    copies[0]["rounds"][0]["sources"].pop()
+    assert copies[1] == inputs[1] and expand_evidence(v, jsons[0], cache) == inputs[0]
+    assert expand_evidence(v, dump(inputs[0])) == inputs[0]
+    v.sql("UPDATE search_scope SET sources='[]'")
+    with pytest.raises(ConfigurationError, match="来源集合"):
+        expand_evidence(v, jsons[0])

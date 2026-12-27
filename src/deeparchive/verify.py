@@ -249,6 +249,13 @@ def conflicting_edition(ev):
     )
 
 
+def illegible_text(text):
+    """A missing font mapping may produce long runs of controls instead of glyphs."""
+    compact = re.sub(r"\s+", "", text)
+    controls = len(re.findall(r"[\x00-\x1f\x7f-\x9f\ufffd]", compact))
+    return controls >= max(5, len(compact) * 0.025)
+
+
 def inspect_pdf(path, cache, cfg, catalog=False):
     with fitz.open(path) as doc:
         if doc.needs_pass or not doc.page_count:
@@ -261,6 +268,7 @@ def inspect_pdf(path, cache, cfg, catalog=False):
         duplicate = []
         seen = {}
         missing = []
+        illegible = set()
         thin = defaultdict(list)
         imprint = {}
         text_count = 0
@@ -279,11 +287,18 @@ def inspect_pdf(path, cache, cfg, catalog=False):
                 if len(re.findall(r"\.{3,}|…{2,}", stream_order)) >= 3:
                     text = stream_order
             compact = norm(text)
+            if illegible_text(text):
+                illegible.add(n)
+                if n in sample or catalog:
+                    missing.append(n)
+                # Preserve original bytes, but never treat a corrupt text layer as
+                # bibliographic evidence, even when OCR is disabled or shorter.
+                text, compact = "", ""
             if not catalog and "版" in text and "印刷" in text and "第" in text:
                 if lines := imprint_lines(page):
                     imprint[str(n + 1)] = lines
             if len(compact) < 8:
-                if catalog or n in sample:
+                if (catalog or n in sample) and n not in illegible:
                     missing.append(n)
                 pix = page.get_pixmap(
                     matrix=fitz.Matrix(0.12, 0.12), colorspace=fitz.csGRAY, alpha=False
@@ -320,6 +335,7 @@ def inspect_pdf(path, cache, cfg, catalog=False):
         fault = None
         if missing and (
             catalog
+            or illegible
             or text_count < count * 0.8
             or not any(len(norm(t)) >= 25 for t in list(pages.values())[:3])
         ):
@@ -328,7 +344,9 @@ def inspect_pdf(path, cache, cfg, catalog=False):
             except (TimeoutError, OSError, RuntimeError) as e:
                 fault = str(e)
             if not ocr:
-                fault = fault or "无文字层且 OCR 不可用"
+                fault = fault or ("文字层乱码且 OCR 不可用" if illegible else "无文字层且 OCR 不可用")
+            elif any(n in illegible and not norm(ocr.get(n)) for n in missing):
+                fault = "文字层乱码且部分抽查页 OCR 未识别"
             for n, value in ocr.items():
                 if len(norm(value)) > len(norm(pages.get(str(n + 1), ""))):
                     pages[str(n + 1)] = value
@@ -363,7 +381,8 @@ def inspect_pdf(path, cache, cfg, catalog=False):
             "pages": count,
             "landscape_pages": sum(1 for page in doc if page.rect.width > 1.18 * page.rect.height),
             "text_pages": text_count,
-            "type": "scan" if text_count < count * 0.2 else "text",
+            "type": "scan" if text_count + len(illegible) < count * 0.2 else "text",
+            "illegible_text_pages": [n + 1 for n in sorted(illegible)],
             "blank": blank,
             "duplicates": duplicate,
             "sizes": sizes,
@@ -394,9 +413,23 @@ def toc_warnings(ev):
         raw = unicodedata.normalize("NFKC", ev.get("sample", {}).get(str(n), ""))
         if re.search(r"目\s*录", raw[:150]):
             after_toc = n + 3
-        refs = [int(m) for m in re.findall(r"(?m)(?:^|\.{3,}|[ …!·]{2,})\s*(\d{1,3})\s*$", raw)]
         if n > after_toc and not (len(re.findall(r"\.{3,}|…{2,}|!{3,}", raw)) >= 3):
             continue
+        # Check the end of each line once. Broken PDF font mappings sometimes
+        # generate thousands of spaces and leaders between two short words.
+        refs = []
+        for line in raw.splitlines():
+            line = line.rstrip()
+            if not (p := re.search(r"(?<!\d)\d{1,3}$", line)):
+                continue
+            prefix = line[: p.start()]
+            if (
+                not prefix.strip()
+                or prefix.rstrip().endswith("...")
+                or re.search(r"[ …!·]{2}$", prefix)
+                or prefix.rstrip().endswith(("!!", "··"))
+            ):
+                refs.append(int(p[0]))
         beyond = sorted(set(x for x in refs if count + 2 < x < 800))
         if len(beyond) >= 2:
             result.append({"page": n, "printed": beyond})
@@ -406,7 +439,9 @@ def toc_warnings(ev):
 def apply_analysis(v, sha, ev, term):
     asset = v.one("SELECT * FROM asset WHERE hash=?", (sha,))
     if v.scalar(
-        "SELECT 1 FROM acquisition a JOIN candidate c ON c.id=a.candidate_id WHERE a.hash=? AND c.kind IN ('teacher','student') AND c.role IN ('full','excerpt')",
+        """SELECT 1 FROM acquisition a JOIN candidate c ON c.id=a.candidate_id WHERE a.hash=? AND
+           ((c.kind IN ('teacher','student') AND c.role IN ('full','excerpt')) OR
+            (c.kind IN ('exercise','atlas') AND c.role IN ('companion','full','excerpt')))""",
         (sha,),
     ):
         warnings = ev.get("visual_toc") or toc_warnings(ev)
@@ -426,13 +461,21 @@ def apply_analysis(v, sha, ev, term):
                 "UPDATE review SET state='superseded',updated=? WHERE category='identity' AND hash=? AND state='open'",
                 (now(), sha),
             )
-            v.sql("UPDATE acquisition SET role='excerpt' WHERE hash=? AND role='full'", (sha,))
             v.sql(
-                "UPDATE candidate SET role='excerpt' WHERE id IN (SELECT candidate_id FROM acquisition WHERE hash=?) AND role='full'",
+                """UPDATE acquisition SET role='excerpt' WHERE hash=? AND (role='full' OR
+                   (role='companion' AND candidate_id IN (SELECT id FROM candidate WHERE kind IN ('exercise','atlas'))))""",
                 (sha,),
             )
             v.sql(
-                "UPDATE asset_link SET role='excerpt' WHERE hash=? AND role='full' AND manual=0", (sha,)
+                """UPDATE candidate SET role='excerpt' WHERE id IN (SELECT candidate_id FROM acquisition WHERE hash=?)
+                   AND (role='full' OR (role='companion' AND kind IN ('exercise','atlas')))
+                   AND NOT EXISTS(SELECT 1 FROM acquisition a WHERE a.candidate_id=candidate.id AND a.role IN ('full','companion'))""",
+                (sha,),
+            )
+            v.sql(
+                """UPDATE asset_link SET role='excerpt' WHERE hash=? AND manual=0 AND (role='full'
+                   OR (role='companion' AND candidate_id IN (SELECT id FROM candidate WHERE kind IN ('exercise','atlas'))))""",
+                (sha,),
             )
     v.sql(
         "UPDATE asset SET evidence=?,blocking=?,checked=? WHERE hash=?",

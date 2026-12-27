@@ -569,7 +569,7 @@ def extract(p, url, body):
                 label
             ):
                 continue
-            if re.fullmatch(r"(?:附件|附件下载|[a-fA-F0-9_-]{12,})(?:\.\w+)?", label):
+            if re.fullmatch(r"(?:(?:附件|附件下载)[:：]?\s*)?(?:[a-fA-F0-9_-]{12,})?(?:\.\w+)?", label):
                 label = p["title"] + " · " + label
             kind = "catalog"
         elif p["adapter"] == "sh":

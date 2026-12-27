@@ -33,6 +33,7 @@ class Row:
     issue: str = ""
     end: int | None = None
     merged: dict = field(default_factory=dict)
+    exclusion: str = ""
 
     @property
     def locator(self):
@@ -53,6 +54,7 @@ ALIASES = {
         "教材书名",
         "教辅书名",
         "教辅名称",
+        "教辅材料名称",
         "教材(教辅)名称",
         "书目",
         "图书名称",
@@ -72,7 +74,7 @@ ALIASES = {
         "编写、出版单位",
         "编写出版单位",
     ],
-    "subject": ["科目", "学科", "学科名称", "课程名称"],
+    "subject": ["科目", "科目名称", "学科", "学科名称", "课程名称"],
     "grade": ["年级", "适用年级", "使用年级"],
     "stage": ["学段", "阶段"],
     "volume": ["册次", "册别", "分册", "适用册次", "使用册次", "分册名称", "年级和册次"],
@@ -99,6 +101,8 @@ ALIASES = {
     "notes": ["说明", "备注", "附注"],
     "edition": ["版次", "出版版次"],
     "paired_version": ["配套教材版本"],
+    "subject_version": ["学科及配套教材版本"],
+    "group_size": ["册数"],
     "used_by": ["选用市", "选用地市", "选用地区"],
     "kind": ["资料类型"],
     "source_ref": ["来源", "来源引用", "来源编号"],

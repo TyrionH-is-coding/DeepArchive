@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from .archive import InvalidAsset, RestrictedAsset, store
 from .fetch import Response, Traffic, allowed, make_client, transfer
 from .sources import policy_for, save_page
-from .storage import MIB, Pause, atomic, dump, now, parse, uid
+from .storage import MIB, Pause, atomic, compact_evidence, dump, now, parse, uid
 
 log = logging.getLogger("archive")
 NETWORK = ("page", "download", "media", "portal", "publisher")
@@ -56,6 +56,11 @@ def record(v, j, status, *, error=None, evidence=None, days=None, seconds=None, 
         now(seconds=seconds) if seconds else now(days=days) if days and status != "paused" else None
     )
     state = "done" if success else status
+    raw = (
+        compact_evidence(v, evidence or {})
+        if j["kind"] in ("resolve", "companion", "supplement")
+        else dump(evidence or {})
+    )
     v.update(
         "job",
         j["id"],
@@ -64,7 +69,7 @@ def record(v, j, status, *, error=None, evidence=None, days=None, seconds=None, 
         error=error,
         updated=now(),
         lease=None,
-        checkpoint=dump(evidence or {}),
+        checkpoint=raw,
     )
     v.add(
         "discovery_attempt",
@@ -78,7 +83,7 @@ def record(v, j, status, *, error=None, evidence=None, days=None, seconds=None, 
         url=payload.get("url"),
         checked=now(),
         outcome=status,
-        evidence=dump(evidence or {}),
+        evidence=raw,
         reason=error,
         next_check=next_due,
     )
@@ -90,7 +95,10 @@ def record(v, j, status, *, error=None, evidence=None, days=None, seconds=None, 
     if j["kind"] in {"download", "media"}:
         data = evidence or {}
         v.sql(
-            "INSERT OR REPLACE INTO run_file VALUES(?,?,?,?,?,?,?,?)",
+            """INSERT INTO run_file VALUES(?,?,?,?,?,?,?,?)
+               ON CONFLICT(run_id,candidate_id) DO UPDATE SET outcome=excluded.outcome,
+               requested=max(run_file.requested,excluded.requested),bytes=run_file.bytes+excluded.bytes,
+               error=excluded.error,at=excluded.at""",
             (
                 v.run_id,
                 j["ref"],
@@ -161,6 +169,53 @@ def stored_snapshot(v, sid, url, *, share_file=False):
     if last and last["path"]:
         last["path"] = v.file(last["path"])
     return last
+
+
+def reuse_failed(v, term):
+    """另一入口后来取得完全相同 URL 的有效响应，补挂来源，无网络重试。"""
+    count = 0
+    for j in v.all(
+        """SELECT j.*,c.url FROM job j JOIN candidate c ON c.id=j.ref
+                         WHERE j.kind IN ('download','media') AND j.term=? AND j.state='failed'
+                         AND c.state='failed' AND c.access='direct_file'
+                         AND EXISTS (SELECT 1 FROM discovery_attempt d WHERE d.url=c.url AND d.checked>j.updated
+                         AND d.outcome IN ('saved','reused') AND d.scope IN ('download','media')
+                         AND d.next_check>? AND json_extract(d.evidence,'$.attempts')>0)""",
+        (term, now()),
+    ):
+        policy = policy_for(v, j["source_id"])
+        if policy["access"] != "direct_file" or not allowed(j["url"], policy):
+            continue
+        saved = stored_snapshot(v, j["source_id"], j["url"], share_file=True)
+        if not saved or not saved.get("reuse_until") or not saved["path"].is_file():
+            continue
+        from .storage import digest
+
+        if digest(saved["path"]) != saved["hash"]:
+            continue
+        v.room()
+        result = Response(
+            "reused",
+            saved["final_url"],
+            saved["path"],
+            saved["hash"],
+            saved["path"].stat().st_size,
+            headers={
+                k: saved[k2]
+                for k, k2 in (("etag", "etag"), ("last-modified", "modified"))
+                if saved.get(k2)
+            },
+            attempts=0,
+        )
+        claim(v, j)
+        if settle(v, j, result, policy) == "reused":
+            v.sql("UPDATE job SET next_check=? WHERE id=?", (saved["reuse_until"], j["id"]))
+            v.update("candidate", j["ref"], next_check=saved["reuse_until"])
+            v.event("source.recovered", j["ref"], sha256=saved["hash"], method="local_exact_url")
+            count += 1
+    if count:
+        v.db.commit()
+    return count
 
 
 def settle(v, j, r, policy):

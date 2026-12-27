@@ -51,13 +51,45 @@ def pubname(name):
     return publishers().get(norm(name), {}).get("name") or name or None
 
 
+def joint_publishers(name):
+    """Keep both credited houses when two known designations are joined."""
+    labels = publishers()
+    label = norm(name)
+    if label in labels:
+        return ()
+    # Require two known names. A short, ambiguous abbreviation stays unresolved.
+    options = set()
+    for n in range(2, len(label) - 1):
+        left, right = label[:n], label[n:].lstrip(".·•")
+        if len(right) < 2 or left not in labels or right not in labels:
+            continue
+        a, b = labels[left]["name"], labels[right]["name"]
+        if a != b:
+            options.add((a, b))
+    return next(iter(options)) if len(options) == 1 else ()
+
+
 def publisher_ledger(v):
     """保留旧条目的依据。只有无独立入口、且有明确对应关系的简称才归并。"""
     rows = {r["name"]: r for r in v.all("SELECT * FROM publisher ORDER BY name")}
+    corrected = {
+        r["ref"]: parse(r["detail"])
+        for r in v.all(
+            "SELECT ref,detail FROM change_event WHERE kind='publisher.corrected' ORDER BY seq"
+        )
+    }
     result = {}
     for name, row in rows.items():
-        if not row["source_id"] and not row["url"] and name.count("出版社") >= 2:
-            parts = re.split(r"(?<=出版社)(?=[一-鿿]+出版社)", name)
+        if not row["source_id"] and not row["url"]:
+            if (edit := corrected.get(name)) and edit.get("basis") == row["basis"]:
+                parts = edit.get("units")
+                if parts and all(u in rows and u != name for u in parts):
+                    for unit in parts:
+                        result.setdefault(unit, {**rows[unit], "aliases": {}})["aliases"][name] = row[
+                            "basis"
+                        ]
+                    continue
+            parts = joint_publishers(name) or re.split(r"(?<=出版社)(?=[一-鿿]+出版社)", name)
             if len(parts) > 1 and all(pubname(part) in rows for part in parts):
                 for part in parts:
                     unit_name = pubname(part)
@@ -133,6 +165,12 @@ def expand(row):
     volumes = re.sub(r"\s+", "", str(d.get("volume") or ""))
     grades = "一二三四五六七八九1-9"
     if volumes:
+        dual = re.fullmatch(f"([{grades}])(?:年级)?至([{grades}])年级(?:各)?上下册", volumes)
+        if dual and grade_num(dual[1]) <= grade_num(dual[2]):
+            for n in range(grade_num(dual[1]), grade_num(dual[2]) + 1):
+                for half in ("上册", "下册"):
+                    yield replace(row, data={**d, "grade": NUMS[n] + "年级", "volume": half})
+            return
         alpha = volumes.split("、")
         ranges = [re.fullmatch(r"([A-Z])(\d{1,2})[-—~至]\1(\d{1,2})", x) for x in alpha]
         if all(m and 0 < int(m[2]) <= int(m[3]) for m in ranges):
@@ -307,7 +345,7 @@ def metadata(raw):
                 r"(?:选择性必修|必修|选修)(?:第?[一二三四五六七八九十\d]+(?:[-－—]\d+)?册?|上册?|中册?|下册?|全一册)?"
             ),
         )
-    take("medium", match("光盘|附盘|听力材料|u盘|音频|数字演示资源|配套视频"))
+    take("medium", match("光盘|附盘|听力材料|u盘|音频|数字演示资源|配套视频|(?:融媒体)?学习卡"))
     result["publisher"] = pubname(result.get("publisher"))
     if result["isbn"]:
         result["isbn"] = (
@@ -321,6 +359,12 @@ def edition_id(v, data, kind):
     if not fields["title"] or kind not in KINDS:
         raise ValueError("缺少题名或资料类型不合法")
     raw = {k: norm(value).replace("*", "") for k, value in fields.items() if k not in {"medium"}}
+    # A credited writing unit may distinguish otherwise identical subject-only
+    # listings from different curricula. Never infer authorship from its position.
+    if data.get("credited_unit"):
+        raw["credited_unit"] = norm(data["credited_unit"])
+    if data.get("unresolved_credit"):
+        raw["unresolved_credit"] = norm(data["unresolved_credit"])
     normalized = {k: v.replace("•", "·") for k, v in raw.items()}
     fp = key(normalized)
     edition = v.scalar(
@@ -442,7 +486,7 @@ def classify_row(raw, section, level):
     elif re.search("特殊教育|盲校|聋校|培智学校|盲文版", text):
         scope = "special"
     elif "教辅" in section or re.search("同步练习|探究报告|[寒暑]假(?:生活指导|作业)", title):
-        scope, kind = "supplement", "exercise"
+        scope, kind = "supplement", "atlas" if kind == "atlas" else "exercise"
     elif re.search("地方课程|地方教材", text):
         scope = "local_course"
     elif re.search("词典|字典|读本|劳动实践指导手册", title):
@@ -462,7 +506,7 @@ def classify_row(raw, section, level):
     if (
         kind == "student"
         and level == "school"
-        and re.search("教师|课件|配套|教学", title)
+        and re.search("教师|课件|配套|教学", re.sub("含配套光盘", "", title))
         and "教科书" not in title
     ):
         kind, reason = "other", "学校征订配套材料类型待核"
@@ -484,7 +528,7 @@ def parse_catalog(v, snap, term, *, template=False, rows=None, certified=False):
         term = f"{period[1]}-" + ("spring" if period[2] == "春" else "autumn") if period else "unknown"
     if s["source_term"] not in (None, "unknown", "historical", ""):
         term = s["source_term"]
-    elif policy.get("unassigned_term"):
+    elif policy.get("unassigned_term") or (s["adapter"] == "publisher" and not trade):
         term = "unknown"
     selection = policy.get("selection") or (
         s["adapter"] == "portal"
@@ -501,16 +545,37 @@ def parse_catalog(v, snap, term, *, template=False, rows=None, certified=False):
     if rows is None:
         analysis = parse(v.scalar("SELECT evidence FROM asset WHERE hash=?", (s["hash"],)))
         ocr = analysis.get("sample", {})
-        if selection and s["path"].lower().endswith((".docx", ".xlsx")):
+        if (
+            policy.get("supplement_scopes")
+            and s["path"].lower().endswith(".pdf")
+            and "教辅材料推荐选用目录" in norm(s["title"])
+        ):
+            from .bulletins import supplement_scopes
+
+            rows = supplement_scopes(v.file(s["path"]), {**policy, "title": s["title"]})
+        elif policy.get("auxiliary_register") and s["path"].lower().endswith((".xls", ".xlsx")):
+            from .bulletins import auxiliary_register
+
+            rows = auxiliary_register(v.file(s["path"]), policy, s["title"])
+        elif policy.get("grouped_prices") and s["path"].lower().endswith((".xls", ".xlsx")):
+            from .bulletins import grouped_prices
+
+            rows = grouped_prices(v.file(s["path"]), policy)
+        elif selection and s["path"].lower().endswith((".docx", ".xlsx")):
             rows = selection_rows(v.file(s["path"]), policy, term)
         elif s["adapter"] == "school_table" and s["path"].endswith(".html"):
             from .tables import school_rows
 
             rows = school_rows(v.file(s["path"]))
         elif s["adapter"] == "bulletin" and s["path"].endswith(".html"):
-            from .bulletins import bulletin_rows
+            from .bulletins import bulletin_rows, district_rows
 
-            rows = bulletin_rows(v.file(s["path"]), policy)
+            parser = (
+                district_rows
+                if policy.get("subject_listing") or policy.get("stage_listings")
+                else bulletin_rows
+            )
+            rows = parser(v.file(s["path"]), policy)
         elif s["adapter"] == "publisher" and s["path"].endswith(".xlsx") and not trade:
             rows = publisher_rows(v.file(s["path"]), policy)
         else:
@@ -531,11 +596,26 @@ def parse_catalog(v, snap, term, *, template=False, rows=None, certified=False):
             groups[label] = catalog_id(v, snap, term, "template" if template else "catalog", label)
         cat = groups[label]
         raw = row.data
+        if row.exclusion:
+            register_row(v, cat, row, "excluded", row.exclusion)
+            continue
+        if row.sheet == "text" and row.issue and policy.get("supplement_scopes"):
+            rid = register_row(v, cat, row, "pending", row.issue)
+            v.issue(
+                "catalog_row",
+                row.issue,
+                row=rid,
+                snapshot=snap,
+                page=row.page,
+                location=row.locator,
+                severity=3,
+            )
+            continue
         if policy.get("provisional"):
             raw["counted"] = 0
             if policy.get("local_course"):
                 raw["scope"] = "local_course"
-        if trade:
+        if trade and not policy.get("grouped_prices"):
             if (
                 not raw.get("title_raw")
                 and not raw.get("code")

@@ -513,3 +513,63 @@ def test_delegation_requires_fetched_term_notice_and_preserves_stage(v):
     assert v.scalar("SELECT stage FROM survey WHERE id=?", (child["parent"],)) == child["stage"]
     survey.plan_regions(v, "2027-spring")
     assert v.scalar("SELECT count(*) FROM survey WHERE term='2027-spring'") == 66
+
+
+def test_request_limit_shared_across_aliases_encoded_urls_and_redirects(v):
+    p = site(v)
+    u = "https://books.example/示例.pdf"
+    alias = "https://books.example/second"
+    visits = []
+
+    def respond(req):
+        visits.append(str(req.url))
+        if str(req.url) == alias:
+            return httpx.Response(302, headers={"Location": str(httpx.URL(u))})
+        return httpx.Response(404)
+
+    traffic = fetch.Traffic(v.home, v.cfg)
+    with mock(respond) as c:
+        for i, url in enumerate((u, str(httpx.URL(u)), alias)):
+            r = fetch.transfer(c, url, p, v.file(f"staging/book-{i}.part"), traffic)
+            assert r.status == "gone"
+        r = fetch.transfer(c, u, p, v.file("staging/book-4.part"), traffic)
+        assert r.status == "failed" and r.attempts == 0 and "三次" in r.error
+        assert visits.count(str(httpx.URL(u))) == 3
+        fresh = fetch.transfer(c, u, p, v.file("staging/book-5.part"), fetch.Traffic(v.home, v.cfg))
+        assert fresh.status == "gone"
+
+
+def test_failed_alias_reuses_later_verified_response_without_request(v):
+    p = site(v, "ALPHA")
+    other = site(v, "BETA")
+    jobs.start_run(v, TERM, {})
+    url = "https://books.example/one.pdf"
+    first = sources.offer(v, p, url, "示例数学", TERM, kind="student")
+    payload = pdf(v.file("inbox/模拟.pdf"), "示例数学").read_bytes()
+    calls = []
+
+    def respond(req):
+        calls.append(str(req.url))
+        if len(calls) == 1:
+            return httpx.Response(400)
+        return httpx.Response(200, content=payload)
+
+    with mock(respond) as c:
+        jobs.drain(v, TERM, client=c)
+        assert v.scalar("select state from candidate where id=?", (first,)) == "failed"
+        assert jobs.reuse_failed(v, TERM) == 0
+        sources.offer(v, other, url, "同一书目", TERM, kind="student")
+        jobs.drain(v, TERM, client=c)
+        assert jobs.reuse_failed(v, TERM) == 1
+        assert jobs.reuse_failed(v, TERM) == 0
+    assert len(calls) == 2
+    assert v.scalar("SELECT count(*) FROM asset") == 1
+    assert v.scalar("SELECT count(*) FROM acquisition") == 2
+    assert v.scalar("select state from candidate where id=?", (first,)) == "local"
+    assert v.scalar("select requested from run_file where candidate_id=?", (first,)) == 1
+    assert (
+        v.scalar("""select json_extract(evidence,'$.attempts') from discovery_attempt
+                     where source_id='ALPHA' and outcome='reused'""")
+        == 0
+    )
+    assert v.scalar("select count(*) from discovery_attempt where outcome='failed'") == 1

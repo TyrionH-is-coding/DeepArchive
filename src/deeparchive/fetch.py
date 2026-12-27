@@ -104,6 +104,17 @@ class Traffic:
         self.times = {}
         self.cancel = threading.Event()
         self.active = {}
+        self.requests = {}
+
+    def permit_request(self, url):
+        # 同一轮的两个来源、不同编码写法或重定向可能指向同一个附件。
+        address = str(httpx.URL(url).copy_with(fragment=None))
+        with self.lock:
+            count = self.requests.get(address, 0)
+            if count >= 3:
+                return False
+            self.requests[address] = count + 1
+            return True
 
     def gate(self, host):
         with self.lock:
@@ -203,6 +214,8 @@ def _transfer(client, url, policy, part, traffic, stored=None, force=False):
             return Response("restricted", url, error="主机或路径不在来源白名单")
         host = urlsplit(url).hostname
         with traffic.gate(host):
+            if not traffic.permit_request(url):
+                return Response("failed", url, error="同一地址本轮已请求三次，等待下次复查", attempts=0)
             traffic.wait(host, max(traffic.cfg["network"]["interval"], policy.get("interval", 0)))
             with client.stream("GET", url, headers=common) as r:
                 code = r.status_code
@@ -329,6 +342,8 @@ def transfer(client, url, policy, part, traffic, stored=None):
                 )
             if result.attempts:
                 result.attempts = i + 1
+            elif i:
+                result.attempts = i
             if result.status not in {"retry", "restart"} or i + 1 == tries or result.retry > 30:
                 break
             force = result.status == "restart"

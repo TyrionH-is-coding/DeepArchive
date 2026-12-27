@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .catalog import EDITION_KEYS, KINDS, catalog_ledger, metadata, publisher_ledger
 from .sections import progress as section_progress
-from .storage import ConfigurationError, key, local, now, parse, space
+from .storage import ConfigurationError, expand_evidence, key, local, now, parse, space
 from .verify import norm
 
 LABELS = dict(
@@ -347,10 +347,11 @@ class Library:
             for tid in targets:
                 if tid in self.items:
                     self.items[tid]["reviews"].append(r)
+        scopes = {}
         for j in v.all("""SELECT ref,kind,term,state,error,next_check,updated,checkpoint FROM job
                     WHERE kind IN ('resolve','companion','supplement') AND attempts>0 ORDER BY updated DESC"""):
             if j["ref"] in self.items:
-                j["evidence"] = parse(j.pop("checkpoint"))
+                j["evidence"] = expand_evidence(v, j.pop("checkpoint"), scopes)
                 self.items[j.pop("ref")]["attempts"].append(j)
         for it in self.items.values():
             it["paired"] = any(

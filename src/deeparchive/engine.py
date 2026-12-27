@@ -396,6 +396,9 @@ def pipeline(
                         )
                         for k, n in count.items():
                             stats[k] = stats.get(k, 0) + n
+                    recovered = jobs.reuse_failed(v, term)
+                    if recovered:
+                        stats["reused"] = stats.get("reused", 0) + recovered
                     local_queue(v, term, LOCAL, batch, hook, True)
                     product_pages(v)
                     sources.reconcile_scope(v)

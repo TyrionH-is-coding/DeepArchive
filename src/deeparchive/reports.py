@@ -6,7 +6,7 @@ from .acceptance import STATES, acceptance, write_acceptance
 from .export import exports
 from .query import Library, status
 from .shelf import display, rebuild, template
-from .storage import atomic, dump, local, now, parse, space
+from .storage import atomic, atomic_replace, compress_copy, dump, local, now, parse, space, uid
 
 
 def progress_receipt(v, term):
@@ -127,8 +127,17 @@ def report(v, *, history=False, light=False):
                         and path.is_file()
                         and not path.is_symlink()
                     ):
-                        shutil.copyfile(path, folder / path.name)
-                atomic(folder / "index.html", template(data, "report", "../../../"))
+                        if path.name == "inventory.jsonl":
+                            tmp = folder / (".inventory-" + uid())
+                            try:
+                                compress_copy(path, tmp)
+                                atomic_replace(tmp, folder / "inventory.jsonl.gz")
+                            finally:
+                                tmp.unlink(missing_ok=True)
+                        else:
+                            shutil.copyfile(path, folder / path.name)
+                archived = {**data, "compressed_inventory": True}
+                atomic(folder / "index.html", template(archived, "report", "../../../"))
                 if data["history"]:
                     data["history"][0]["has_report"] = True
     atomic(latest / "index.html", template(data, "report", "../../"))
