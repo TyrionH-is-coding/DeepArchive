@@ -88,6 +88,41 @@ def register(v, p, link, snap, page, term, parent):
         )
 
 
+def school_sections(v, candidate, sha, indices):
+    """保留包内清单和原次序。成员数仅说明该压缩包的覆盖，不等价于完整课本。"""
+    from .catalog import listed_publication
+    from .storage import ConfigurationError
+
+    d = parse(candidate["detail"])
+    if not d.get("school_only") or not v.meta("school:" + d["receipt"]):
+        raise ConfigurationError("缺少该教学资料包的用途确认")
+    if not indices:
+        return {}
+    tid = listed_publication(
+        v,
+        candidate,
+        dict(
+            title_raw=candidate["title"],
+            stage=d["stage"],
+            subject=d["subject"],
+            publisher=d["book_publisher"],
+        ),
+        term="unknown",
+        basis="文轩优教目录及教材压缩包内的独立 PDF。保留压缩包次序，限校内教学。",
+    )
+    return {
+        pos: dict(
+            **d,
+            section_target=tid,
+            book=candidate["title"],
+            part=i,
+            total=len(indices),
+            version="sections:" + sha,
+        )
+        for i, pos in enumerate(indices, 1)
+    }
+
+
 def after_store(v, c, sha):
     from .review import link
 
@@ -98,12 +133,30 @@ def after_store(v, c, sha):
             c["id"],
             sha,
             d["section_target"],
-            basis="出版单位逐单元下载 · " + d["unit"],
+            basis=("校内教学资料包 · " if d.get("school_only") else "出版单位逐单元下载 · ") + d["unit"],
             role="chapter",
             version=d["version"],
             part=d["part"],
             total=d["total"],
         )
+
+
+def reading_order(rows):
+    """同一资料包中带明确序号的单元按数字展示，原清单序号始终保留。"""
+    order = {}
+    for row in rows:
+        if row.get("parent"):
+            order.setdefault(row["parent"], len(order))
+    if not order or any(not row.get("parent") for row in rows):
+        return rows
+
+    def position(r):
+        title = r.get("title") or r.get("name") or r.get("member") or ""
+        number = re.search(r"\bModule\s*(\d+)\b|第\s*(\d+)(?=\s*(?:章|[-~—]))", title, re.I)
+        unit = int(number[1] or number[2]) if number else 0
+        return order[r["parent"]], not bool(number), unit, r["part"]
+
+    return sorted(rows, key=position)
 
 
 def progress(valid):

@@ -13,6 +13,7 @@ sample_percent = 5
 ocr = true
 ocr_seconds = 90
 ocr_mib = 768
+analysis_workers = 3
 
 [ai]
 enabled = false

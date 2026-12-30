@@ -573,3 +573,41 @@ def test_failed_alias_reuses_later_verified_response_without_request(v):
         == 0
     )
     assert v.scalar("select count(*) from discovery_attempt where outcome='failed'") == 1
+
+
+@pytest.mark.parametrize(
+    "status,headers,text,expected",
+    [
+        (403, {}, b"Access Denied", False),
+        (403, {"retry-after": "67"}, b"", True),
+        (403, {"WWW-Authenticate": "Basic realm=protected"}, b"", True),
+        (403, {"cf-mitigated": "challenge"}, b"", True),
+        (403, {}, b"captcha", True),
+        (403, {}, "访问过于频繁".encode(), True),
+        (401, {}, b"", True),
+        (451, {}, b"", True),
+    ],
+)
+def test_source_and_host_restrictions_are_distinct(v, status, headers, text, expected):
+    url = "https://download.example.invalid/source/files/vol1.pdf"
+    other = url.replace("vol1", "vol2")
+    result = fetch.refused(httpx.Response(status, headers=headers, content=text), url)
+    assert result.host_limited is expected and not result.headers
+    assert result.retry == int(headers.get("retry-after", "0"))
+    jobs.remember_hold(v, "first", url, result, "ref", stop_source=True)
+    assert jobs.delivery_hold(v, "second", url)["scope"] == "url"
+    assert jobs.delivery_hold(v, "first", other)
+    assert bool(jobs.delivery_hold(v, "second", other)) is expected
+    assert not jobs.delivery_hold(v, "first", url.replace("download.", "other."))
+
+
+def test_legacy_gate_without_new_evidence_remains_in_force(v):
+    from deeparchive.storage import dump
+
+    url = "https://example.invalid/files/book.pdf"
+    gate = dict(until=now(days=1), job="absent", evidence="HTTP 403")
+    v.setmeta("restricted_host:example.invalid", dump(gate))
+    assert jobs.delivery_hold(v, "other", url) == gate
+    gate["until"] = now(days=-1)
+    v.setmeta("restricted_host:example.invalid", dump(gate))
+    assert not jobs.delivery_hold(v, "other", url)

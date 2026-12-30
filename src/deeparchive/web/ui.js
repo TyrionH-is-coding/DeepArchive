@@ -154,7 +154,7 @@ function renderBooks(reset=true){
  const rows=found.slice(page*25,page*25+25).map(r=>{
   const files=r.files.filter(f=>f.path&&f.match!=="rejected"),file=files[0];
   const icon=txt(({student:"学",teacher:"教",standard:"标",catalog:"目"})[r.kind]||"档","spine "+(r.kind||"other"));
-  const title=el("div","bookline",icon,el("div","",btn(r.title,()=>item(r.id),"booktitle"),txt(join(D.labels[r.kind],r.stage,r.system,r.grade,r.volume||r.module),"meta")));
+  const title=el("div","bookline",icon,el("div","",btn(r.title,()=>item(r.id),"booktitle"),txt(join(D.labels[r.kind],r.stage,r.system,r.grade,r.volume||r.module,r.use_scope&&"仅本校教学"),"meta")));
   const edition=el("div","",r.publisher||r.refs[0]?.source||"出版者待核",txt(join(r.edition||r.revision_year&&r.revision_year+"年修订"||r.standard_year&&r.standard_year+"年版"||"版次待核",r.series,r.variant!=="普通"&&r.variant),"meta"));
   const saved=el("div","",badge(...bits(r)),txt(r.sections?.length?r.sections.map(x=>"单元 "+x.saved+"/"+x.total).join(" · "):file?join(file.pages+" 页",file.hash.slice(0,8)):r.pending||"—","meta"));
   const details=el("div","",r.kind==="student"?companion[r.companion]:"—",txt(file?join(file.date,r.missing_parts?.length&&r.total>1&&"缺卷 "+r.missing_parts.join("、")):uniq(r.refs.map(t=>term(t.term))).slice(0,2).join(" / "),"meta"));
@@ -167,14 +167,14 @@ function renderBooks(reset=true){
 function panel(...nodes){$("drawerBody").replaceChildren(...nodes);if(!$("drawer").open)$("drawer").showModal();$("drawer").scrollTop=0}
 function item(id){
  const r=byID.get(id);if(!r){showMessage("该资料不在当前快照");return}
- const parts=[el("h2","",r.title),badge(...bits(r)),dl({"资料 ID":id,"资料类型":D.labels[r.kind],"年级及册次":join(r.stage,r.system,r.grade,r.volume,r.module),"版本":join(r.publisher,r.series,r.edition||"版次待核",r.printing,r.variant),"ISBN":r.isbn||"未确认","课标与修订":join(r.standard_year,r.revision_year),"适用范围":scopeNames[r.scope]||r.scope,"教师配套":r.kind==="student"?companion[r.companion]:null,"其他介质":r.medium&&r.medium+"，独立核查","缺卷":r.total>1&&r.missing_parts?.length?r.missing_parts.join("、"):null,"单元目录":r.sections?.map(x=>x.saved+"/"+x.total+(x.missing.length?"，缺第 "+x.missing.join("、")+" 项":"，可见单元均已保存")+"。章节不计整册").join(" · "),"目录疑点":r.pending})];
+ const parts=[el("h2","",r.title),badge(...bits(r)),dl({"使用范围":r.use_scope,"资料 ID":id,"资料类型":D.labels[r.kind],"年级及册次":join(r.stage,r.system,r.grade,r.volume,r.module),"版本":join(r.publisher,r.series,r.edition||"版次待核",r.printing,r.variant),"ISBN":r.isbn||"未确认","课标与修订":join(r.standard_year,r.revision_year),"适用范围":scopeNames[r.scope]||r.scope,"教师配套":r.kind==="student"?companion[r.companion]:null,"其他介质":r.medium&&r.medium+"，独立核查","缺卷":r.total>1&&r.missing_parts?.length?r.missing_parts.join("、"):null,"单元目录":r.sections?.map(x=>x.saved+"/"+x.total+(x.missing.length?"，缺第 "+x.missing.join("、")+" 项":"，可见单元均已保存")+"。章节不计整册").join(" · "),"目录疑点":r.pending})];
  parts.push(el("h3","","保存与版本依据"));
  if(!r.files.length)parts.push(el("p","quiet","未取得本地原件，不能用相近版本替代。"));
  for(const f of r.files){
   const buttons=el("div","actions");
   if(f.path){buttons.append(fileLink(f));if(!live)buttons.append(a("打开所在目录",prefix+f.path.slice(0,f.path.lastIndexOf("/")+1),"btn"));else buttons.append(btn("在资源管理器中定位",()=>admin({action:"locate",id:f.id})))}
-  if(f.source)buttons.append(external("来源 ↗",f.source));
-  parts.push(el("div","evidence",el("strong","",join(f.source_id,f.role==="full"&&r.verified_pdf?"正文":role[f.role],f.total>1&&(f.role==="chapter"?"单元顺序 ":"卷 ")+f.part+"/"+f.total,f.role==="chapter"&&f.name,f.style==="scan"?"扫描件":f.style==="text"?"文字版":null)),dl({"文件 ID":f.id,"保存":join(f.date,f.pages&&f.pages+" 页",f.bytes&&size(f.bytes)),"状态":join(state[f.technical],state[f.match],f.integrity),"核对依据":f.basis,"异常":f.error,"压缩包成员":f.member,"SHA-256":f.hash}),buttons))
+  if(f.rights)buttons.append(external("使用条款 ↗",f.rights));if(f.source)buttons.append(external("来源 ↗",f.source));
+  parts.push(el("div","evidence",el("strong","",join(f.source_id,f.role==="full"&&r.verified_pdf?"正文":role[f.role],f.total>1&&(f.role==="chapter"?(f.parent?"包内原序 ":"单元顺序 "):"卷 ")+f.part+"/"+f.total,f.role==="chapter"&&f.name,f.style==="scan"?"扫描件":f.style==="text"?"文字版":null)),dl({"使用范围":f.use_scope,"文件 ID":f.id,"保存":join(f.date,f.pages&&f.pages+" 页",f.bytes&&size(f.bytes)),"状态":join(state[f.technical],state[f.match],f.integrity),"核对依据":f.basis,"异常":f.error,"压缩包成员":f.member,"SHA-256":f.hash}),buttons))
  }
  if(r.relations){parts.push(el("h3","","配套和版本关系"));for(const rel of r.relations)parts.push(el("p","evidence",btn(rel.title,()=>item(rel.other),"booktitle"),txt(join(state[rel.state],rel.evidence),"meta")))}
  if(r.tried){parts.push(el("h3","","已查线索"));for(const j of r.tried)parts.push(dl({"核查时间":j.date,"查找范围":j.scope,"各轮范围":j.sources.map((x,i)=>"第 "+(i+1)+" 轮 "+x+" 个登记来源").join("，"),"结果":j.error||"已核查","相关线索":j.examples.join(" / "),"下次复查":j.next}))}
@@ -249,7 +249,7 @@ function csv(filename,rows,keys){
  const out=[keys.join(","),...rows.map(r=>keys.map(k=>escape(r[k])).join(","))].join("\r\n");
  const url=URL.createObjectURL(new Blob(["\ufeff",out],{type:"text/csv;charset=utf-8"})),link=a("",url);link.download=filename+".csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),10000)
 }
-$("download").onclick=()=>csv("DeepArchive",found,["id","title","publisher","grade","volume","kind","edition","isbn","access","check","match","missing_parts","companion"]);
+$("download").onclick=()=>csv("DeepArchive",found,["id","title","publisher","grade","volume","kind","edition","isbn","access","check","match","missing_parts","companion","use_scope"]);
 $("reset").onclick=()=>choose("");$("q").oninput=()=>renderBooks();$("hasPdf").onchange=$("order").onchange=()=>renderBooks();
 $("reviewQuery").oninput=$("reviewKind").onchange=()=>{reviewPage=0;renderReviews()};
 $("close").onclick=()=>$("drawer").close();for(const e of document.querySelectorAll("[data-tab]"))e.onclick=()=>go(e.dataset.tab);

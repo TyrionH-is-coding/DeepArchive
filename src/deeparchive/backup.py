@@ -173,7 +173,9 @@ def backup(v, to=None, full=False):
         and (not marker.is_file() or marker.read_text(encoding="ascii").strip() != v.uuid)
     ):
         raise ConfigurationError("目标非空或属于另一资料库")
-    entries = v.all("SELECT id,hash,path,format,bytes,pages,acquired FROM asset ORDER BY hash")
+    entries = v.all(
+        "SELECT id,hash,path,format,bytes,pages,acquired FROM asset WHERE technical IS NOT 'retired' ORDER BY hash"
+    )
     snapshots = v.all(
         """SELECT DISTINCT hash,path FROM snapshot WHERE path LIKE 'snapshots/%' AND hash IS NOT NULL"""
     )
@@ -216,6 +218,19 @@ def backup(v, to=None, full=False):
             "relation",
             "decision",
             "search_scope",
+            "discovery_batch",
+            "reader_card",
+            "reader_evidence",
+            "reader_target",
+            "reader_search",
+            "search_record",
+            "tariff",
+            "tariff_readback",
+            "tariff_link",
+            "usage_proof",
+            "tariff_survey",
+            "asset_audit",
+            "edition_note",
             "change_event",
         ):
             for record in v.sql("SELECT * FROM " + table):
@@ -300,7 +315,7 @@ def verify_backup(source, bid=None, *, work=None):
         if [
             dict(x)
             for x in conn.execute(
-                "SELECT id,hash,path,format,bytes,pages,acquired FROM asset ORDER BY hash"
+                "SELECT id,hash,path,format,bytes,pages,acquired FROM asset WHERE technical IS NOT 'retired' ORDER BY hash"
             )
         ] != data["objects"]:
             raise ConfigurationError("数据库与清单不符")
@@ -351,7 +366,7 @@ def restore(source, to, bid=None, *, index_only=False):
     with Vault(dest) as vault:
         vault.sql("DELETE FROM backup_set")
         if index_only:
-            vault.sql("UPDATE asset SET technical='failed'")
+            vault.sql("UPDATE asset SET technical='failed' WHERE technical IS NOT 'retired'")
             vault.setmeta("index_only", 1)
         else:
             scan = verify_all(vault, repair=False)
@@ -492,6 +507,7 @@ def reindex(source, to, term):
         for sha, row in records.items():
             v.room(row["bytes"])
             _copy(inside(base, row["path"]), v.file(row["path"]), sha)
+            archive.seal_object(v, sha, row["format"])
             v.add(
                 "asset",
                 **{k: row[k] for k in ("id", "hash", "format", "bytes", "pages", "path", "acquired")},

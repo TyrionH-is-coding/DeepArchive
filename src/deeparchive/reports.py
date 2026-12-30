@@ -77,10 +77,21 @@ def summary(s):
     lib = s["library"]
     cov = s["coverage"]
     run = s["run"]
+    main = s.get("priority")
+    head = []
+    if main:
+        c = main["coverage"]
+        head = [
+            f"新版主科书架　目标 {main['goals']} 册，已核 {c.get('current', 0)} 册，有候选待核 {c.get('review', 0)} 册，未收新版 {c.get('missing', 0)} 册。",
+            f"另有出版社直接补收 {main.get('publisher_extra', 0)} 册，国家修订目录补收 {main.get('revision_extra', 0)} 册，选用目录补收 {main.get('selection_extra', 0)} 册。合计可用整册 {main['available']} 册，共 {main['pages']:,} 页。已移除旧版 {main['removed']} 份。入口 shelf/index.html。",
+            "下列为全库档案与地区应收记录，分母和核验条件单独计算。",
+            "",
+        ]
     return "\n".join(
         [
             "# DeepArchive 本机采集摘要",
             "",
+            *head,
             f"学生教材原始 PDF 已核验 {lib['student']} 册、教参 {lib['teacher']} 册、课标 {lib['standard']} 份、其他 PDF {lib['other_pdf']} 份，馆藏 {lib['bytes']:,} 字节，{lib['unprotected_pdf']} 份 PDF 未备份。",
             f"{s['term']}　已确认应收 {cov['denominator']} 项，原始 PDF 到位 {cov['original_pdf']} 项，版本已核 {cov['verified_pdf']} 项。全国覆盖率 {cov['confidence']}。",
             f"可读 PDF 合计 {lib['pdf']} 份。已排除 {lib['excluded']} 个范围外对象，技术库共 {lib['all_objects']} 个对象。",
@@ -112,7 +123,22 @@ def report(v, *, history=False, light=False):
     for row in data["history"]:
         row["has_report"] = v.file("reports/runs/" + row["id"] + "/index.html").is_file()
     exports(v, latest, lib, s, detailed=not light)
-    atomic(latest / "run-summary.md", summary(s))
+    from .baseline import read_baseline
+
+    base = read_baseline(v, s["term"])
+    headline = ""
+    if base and not light:
+        from .discovery_reports import write
+
+        headline = write(v, lib, base, s, latest)
+    data["discovery"] = bool(base and (latest / "discovery.html").is_file())
+    if not base or not light or not (latest / "run-summary.md").exists():
+        atomic(
+            latest / "run-summary.md",
+            headline + summary(s).replace("# DeepArchive", "## DeepArchive", 1)
+            if headline
+            else summary(s),
+        )
     rebuild(v, lib, s, projection=data)
     if not light:
         record = acceptance(v, lib, s)
@@ -123,7 +149,10 @@ def report(v, *, history=False, light=False):
                 folder.mkdir(parents=True, exist_ok=True)
                 for path in latest.iterdir():
                     if (
-                        path.suffix in (".json", ".jsonl", ".csv", ".md")
+                        (
+                            path.suffix in (".json", ".jsonl", ".csv", ".md")
+                            or path.name == "discovery.html"
+                        )
                         and path.is_file()
                         and not path.is_symlink()
                     ):

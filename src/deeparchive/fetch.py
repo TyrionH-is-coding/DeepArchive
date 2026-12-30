@@ -31,6 +31,7 @@ def allowed(url, policy):
         q = urlsplit(url)
         if (
             q.scheme not in {"http", "https"}
+            or (policy.get("https_only") and q.scheme != "https")
             or not q.hostname
             or q.username is not None
             or q.password is not None
@@ -56,6 +57,16 @@ def allowed(url, policy):
             or re.search("%(?:2e|2f|5c)", path, re.I)
         ):
             return False
+        if "exact_urls" in policy and url not in policy["exact_urls"]:
+            return False
+        if policy.get("exact_routes"):
+            return (
+                not q.query
+                and not q.fragment
+                and q.path == path
+                and q.netloc == q.hostname
+                and q.hostname + path in policy.get("allow", [])
+            )
         return any(
             q.hostname == host.lower()
             and (path == "/" + route or path.startswith(("/" + route).rstrip("/") + "/"))
@@ -89,6 +100,47 @@ class Response:
     retry: int = 0
     attempts: int = 1
     transferred: int = 0
+    host_limited: bool = False
+
+
+def refused(response, url):
+    """拒绝响应只记分类和等待时间，不保存正文、挑战标识或会话信息。"""
+    code = response.status_code
+    h = response.headers
+    host = (
+        code != 403
+        or any(k in h for k in ("retry-after", "www-authenticate", "proxy-authenticate", "cf-mitigated"))
+        or h.get("x-ratelimit-remaining") == "0"
+    )
+    if not host:
+        try:
+            head = next(response.iter_bytes(chunk_size=8192), b"").decode("utf8", "ignore").casefold()
+            host = any(
+                s in head
+                for s in (
+                    "captcha",
+                    "rate limit",
+                    "too many requests",
+                    "temporarily blocked",
+                    "login required",
+                    "sign in to continue",
+                    "验证码",
+                    "登录后",
+                    "频率限制",
+                    "访问过于频繁",
+                    "请求过于频繁",
+                )
+            )
+        except (httpx.HTTPError, TimeoutError, OSError):
+            host = True
+    return Response(
+        "restricted",
+        url,
+        status_code=code,
+        error=f"HTTP {code}",
+        retry=retry_after(h.get("retry-after")),
+        host_limited=host,
+    )
 
 
 class Traffic:
@@ -161,7 +213,7 @@ def _validator(headers):
 
 
 def _transfer(client, url, policy, part, traffic, stored=None, force=False):
-    start = url
+    start = policy.get("public_locator", url)
     meta = part.with_suffix(".resume")
     info = parse(meta.read_text(encoding="utf-8")) if meta.exists() else {}
     prev = info.get("headers", {})
@@ -249,7 +301,7 @@ def _transfer(client, url, policy, part, traffic, stored=None, force=False):
                         )
                     return Response("restart", url, error="304 无完好副本")
                 if code in (401, 403, 407, 451):
-                    return Response("restricted", url, status_code=code, error=f"HTTP {code}")
+                    return refused(r, url)
                 if code in (404, 410):
                     return Response("gone", url, status_code=code, error=f"HTTP {code}")
                 if code in (408, 429) or code >= 500:
@@ -351,6 +403,8 @@ def transfer(client, url, policy, part, traffic, stored=None):
                 break
         if result.status in {"retry", "restart"}:
             result.status = "failed"
+        if policy.get("public_locator"):
+            result.url = policy["public_locator"]
         return result
     finally:
         traffic.release(part.stem)

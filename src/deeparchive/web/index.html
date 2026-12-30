@@ -12,7 +12,9 @@
 <header><div class="wrap top">
   <div class="brand"><svg viewBox="0 0 42 42" width="38" height="38" aria-hidden="true"><rect width="42" height="42" rx="10" fill="#10584e"/><g stroke="#fcfbf4" stroke-width="3.2" fill="none"><path d="M10 10v21m7-21v21m6-20 7 19"/></g><path d="M10 16h7m8 1 3-1" stroke="#f1bc70" stroke-width="2"/></svg>DeepArchive</div>
   <nav aria-label="主导航">
-   <button data-tab="books">资料书架</button>
+   {% if priority and mode!='live' %}<a href="{{ prefix }}shelf/index.html">新版主科书架</a>{% endif %}
+   <button data-tab="books">{% if priority %}全库档案{% else %}资料书架{% endif %}</button>
+   {% if discovery and mode!='live' %}<a href="{% if mode=='shelf' %}../reports/latest/{% endif %}discovery.html">资源发现</a>{% endif %}
    {% if mode!='shelf' %}
    <button data-tab="overview">采集概览</button>
    <button data-tab="survey">目录与来源</button>

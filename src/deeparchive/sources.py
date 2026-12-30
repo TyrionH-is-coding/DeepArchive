@@ -129,7 +129,7 @@ def classify(title, default="student"):
         ("教学用书目录|教材目录", "catalog"),
         ("课程标准解读|课标解读|教学指导意见|教学指南|编写说明|衔接|教学设计", "guidance"),
         ("课程方案", "plan"),
-        ("课程标准(?!实验教科书)", "standard"),
+        (r"^(?!.*(?:教科书|学生用书|教师教学用书)).*课程标准", "standard"),
         ("目录|征订通知|教材.{0,6}零售价格|教材定价|教材价格", "catalog"),
         ("挂图", "poster"),
         ("练习部分|实验册|活动手册|练习册|一课一练", "exercise"),
@@ -239,7 +239,7 @@ def offer(v, p, url, title, term, *, snap=None, page="", detail=None, kind=None,
         reason = "音乐或乐谱资源仅登记书目" if music else p.get("access_note") or "仅登记公开书目"
         v.update("candidate", cid, error=reason, next_check=now(days=p.get("days", 7)))
     if permitted:
-        extension = ext(url)
+        extension = ext(detail["filename"]) if (detail or {}).get("public_button") else ext(url)
         priority = (
             0
             if kind in ("student", "teacher") and role == "full"
@@ -299,9 +299,10 @@ def snapshot(v, p, url, r, title="", info=None):
     return sid, True
 
 
-def _teaching_sets(soup):
+def _teaching_sets(soup, article=""):
     """按下载页的栏目和学段保留同名教材的上下文。"""
-    category = group = ""
+    category = "电子教材" if article else ""
+    group = article
     context = {}
     for paragraph in soup.select(".article-mails p"):
         anchors = paragraph.select("a[href]")
@@ -335,6 +336,191 @@ def _teaching_sets(soup):
     return context
 
 
+def publisher_handouts(p, url, soup, info):
+    """出版社公告按正文小标题确定学科。文中练习册与整册分列，跳过压缩包和音像资料。"""
+    body = soup.select_one(".article-content")
+    compact = re.sub(r"\s+", "", plain(body))
+    if (
+        p["agency"] not in compact
+        or "免费开放" not in compact
+        or "电子教材下载链接" not in compact
+        or re.search("停止下载|开放已结束|已过期|仅限在线|限于.*期间下载", compact)
+    ):
+        raise ValueError("未核对到出版社免费开放的下载栏目")
+    section = header = editor = ""
+    seen = set()
+    for block in body.select("p"):
+        label = re.sub(r"\s+", "", plain(block))
+        if "下载链接" in label:
+            section, header, editor = label, "", ""
+            continue
+        if "教科书" in label:
+            m = re.search(r"义务教育教科书[·•]?(小学|初中)[·•]?《([^》]{1,12})》", label)
+            header, editor = (m[0] if m else ""), ""
+        if label.startswith(("（编写单位", "(编写单位")):
+            editor = label
+        if not header or section not in ("电子教材下载链接", "部分电子教辅下载链接"):
+            continue
+        for a in block.select("a[href]"):
+            link = urldefrag(urljoin(url, a["href"])).url
+            volume = re.sub(r"\s+", "", plain(a))
+            if (
+                link in seen
+                or not re.fullmatch(r"[一二三四五六七八九]年级(?:上册|下册|全一册)(?:练习册)?", volume)
+                or ext(link) != "pdf"
+                or a.has_attr("onclick")
+                or not allowed(link, p)
+            ):
+                continue
+            if ("教辅" in section) != ("练习册" in volume):
+                continue
+            seen.add(link)
+            name = header + " " + volume
+            kind = classify(name)
+            info["links"].append(
+                dict(
+                    title=name,
+                    url=link,
+                    kind=kind,
+                    role=role_for(name, kind),
+                    detail=dict(
+                        anchor=volume,
+                        editor=editor,
+                        section=section,
+                        source_term=p["term"],
+                        notice=p.get("access_note"),
+                    ),
+                )
+            )
+    if not info["links"]:
+        raise ValueError("未发现可核对的教材下载链接")
+    return info
+
+
+def grouped_books(p, url, soup, info):
+    """按正文小标题继承学段和书名。下载链接可以包在多层行内元素里。"""
+    text = re.sub(r"\s+", "", plain(soup))
+    publisher = p["book_publisher"]
+    if re.search("登录后下载|仅供在线|禁止下载|发布已结束|仅限校内", text):
+        raise PermissionError("当前公告限制下载")
+    if publisher not in text or "电子版下载" not in text:
+        raise ValueError("出版社或下载公告变化")
+    section = None
+    seen = set()
+    for block in soup.select("p,h2,h3,h4"):
+        label = re.sub(r"\s+", "", plain(block))
+        if not block.select_one("a[href]"):
+            if label:
+                section = re.fullmatch(r"义务教育教科书[·•](小学|初中)[·•]([^·•]{2,20})", label)
+            continue
+        if not section:
+            continue
+        stage, series = section.groups()
+        for a in block.select("a[href]"):
+            volume = re.sub(r"[\s·•]", "", plain(a))
+            link = urldefrag(urljoin(url, a["href"])).url
+            if (
+                link in seen
+                or a.has_attr("onclick")
+                or ext(link) != "pdf"
+                or not allowed(link, p)
+                or not re.fullmatch(r"[一二三四五六七八九]年级(?:上册|下册|全一册)", volume)
+            ):
+                continue
+            title = series + " " + volume
+            kind = "teacher" if re.search("教学指导|教师用书", series) else classify(title, "student")
+            seen.add(link)
+            info["links"].append(
+                dict(
+                    url=link,
+                    title=title,
+                    kind=kind,
+                    role=role_for(title, kind),
+                    detail=dict(
+                        section=section[0],
+                        stage=stage,
+                        anchor=volume,
+                        book_publisher=publisher,
+                        filename=link.rsplit("/", 1)[1],
+                        raw_anchor=plain(a),
+                    ),
+                )
+            )
+    if not info["links"]:
+        raise ValueError("未见有书名分组的分册下载")
+    return info
+
+
+def college_index(p, url, soup, info):
+    if "中小学英语电子教材" not in plain(soup) or p["agency"] not in plain(soup):
+        raise ValueError("高校教材目录的来源或栏目变化")
+    if re.search("登录后下载|仅供在线|仅限校内|禁止下载|访问受限", plain(soup)):
+        raise PermissionError("页面声明下载受限")
+    isbook = urlsplit(url).path.startswith(p["article_path"])
+    name = info["title"].split("-")[0].strip()
+
+    def book(s):
+        return re.fullmatch(
+            r"人教版[一二三四五六七八九]年级(?:[上下]册)?英语课本(?:[（(]全一册[）)])?", s
+        )
+
+    if isbook and not book(name):
+        raise ValueError("不符合教材详情页题名")
+    for a in soup.select("a[href]"):
+        label = plain(a).strip()
+        link = urldefrag(urljoin(url, a["href"])).url
+        if not allowed(link, p):
+            continue
+        if not isbook:
+            if (book(label) and urlsplit(link).path.startswith(p["article_path"])) or (
+                EDITION_LINK.match(label) and not urlsplit(link).path.startswith(p["article_path"])
+            ):
+                info["nav"].append([label, link])
+        elif (
+            urlsplit(link).path.endswith("/download.jsp")
+            and not a.has_attr("onclick")
+            and re.fullmatch(r"[^/\\]{1,100}\.pdf", label, re.I)
+        ):
+            info["links"].append(
+                dict(
+                    title=name,
+                    url=link,
+                    kind="student",
+                    role="full",
+                    detail=dict(
+                        filename=label, anchor=label, section=info["title"], publisher_label="人教版"
+                    ),
+                )
+            )
+    if isbook and len(info["links"]) != 1:
+        raise ValueError("未见唯一对应的 PDF 附件")
+    if not isbook and not info["nav"]:
+        raise ValueError("目录无可定位条目")
+    return info
+
+
+def product_fields(text):
+    """只读取商品页的题录区。空的出版时间不能跨过下一个字段读取。"""
+    from .verify import isbns
+
+    info = {}
+    num = re.search(r"\bISBN(?:-13)?\s*[：:]?\s*(97[89](?:[-\s‐‑–—－]*\d){10})(?!\d)", text, re.I)
+    if num and (checked := isbns(num[1])):
+        info["isbn"] = checked[0]
+    for field, pattern in (
+        ("book_title", r"书名[：:]\s*(.{1,180}?)\s*(?:编著|作者|出版社)[：:]"),
+        ("book_publisher", r"出版社[：:]\s*(.{1,100}?)\s*(?:出版时间|丛书|开本)[：:]"),
+        (
+            "book_edition",
+            r"出版时间[：:]\s*((?:19|20)\d{2}(?:年[^：:\n]{0,50}|[-./]\d{1,2}(?:[-./]\d{1,2})?)?)\s*(?:丛书|开本|ISBN)[：:]",
+        ),
+        ("book_series", r"丛书[：:]\s*([^：:\n]{1,90}?)\s*(?:开本|ISBN)[：:]"),
+    ):
+        if (m := re.search(pattern, text, re.S | re.I)) and m[1].strip():
+            info[field] = m[1].strip()
+    return info
+
+
 def extract(p, url, body):
     soup = soup_of(body)
     title = plain(soup.title) or plain(soup.find("h1"))
@@ -361,12 +547,53 @@ def extract(p, url, body):
             "栏目待核",
         )
     if p["adapter"] == "pep":
-        num = re.search(r"97[89](?:[-\s]*\d){10}", text)
-        if num:
-            info["isbn"] = re.sub(r"\D", "", num[0])
+        info.update(product_fields(text))
         info["details"] = text[:1800]
-    if p["adapter"] in ("notice", "sh", "viewer", "portal", "index", "xsc", "bulletin", "adoption"):
+    if p["adapter"] == "publisher_handouts":
+        return publisher_handouts(p, url, soup, info)
+    if p["adapter"] == "grouped_books":
+        return grouped_books(p, url, soup, info)
+    if p["adapter"] == "press_links":
+        from .press import publications
+
+        return publications(p, url, soup, info)
+    if p["adapter"] == "college_index":
+        return college_index(p, url, soup, info)
+    if p["adapter"] == "price_index":
+        from .price_survey import attachment_buttons, directory
+
+        directory(p, url, soup, info)
+        for item, _ in attachment_buttons(p, url, soup):
+            if item not in info["links"]:
+                info["links"].append(item)
+        return info
+    if p["adapter"] in (
+        "notice",
+        "sh",
+        "viewer",
+        "portal",
+        "index",
+        "xsc",
+        "bulletin",
+        "adoption",
+        "tariff",
+    ):
         info["excerpt"] = text[:3000]
+    if p["adapter"] == "tariff":
+        compact = re.sub(r"\s+", "", text)
+        form = p.get("form_title")
+        if not p.get("price_table") or not (
+            re.search("(?:教材|教科书|教辅).{0,32}(?:价格|定价|零售价)", compact)
+            or (p.get("price_images") and form and title.split(" - ", 1)[0] == form)
+        ):
+            raise ValueError("价格公告标题变化，待复查")
+        if p.get("html_table") and not soup.find("table"):
+            raise ValueError("未见原核价表格，待复查")
+        info["unsupported"] = []
+        if p.get("price_images"):
+            from .price_survey import images
+
+            info["links"].extend(images(p, url, soup))
     if p["adapter"] == "xsc" and "/Resource/show/" in urlsplit(url).path:
         name = re.search(r"资源名称[：:]\s*(.+?)\s+资源(?:年级|作者|学科)[：:]", text)
         if not name or not in_scope(name[1]):
@@ -420,7 +647,15 @@ def extract(p, url, body):
     if p["adapter"] == "teaching_sets":
         if p["title"] not in re.sub(r"\s+", "", title) or p["agency"] not in text:
             raise ValueError("出版社或教材下载区标题变化")
-        teaching = _teaching_sets(soup)
+        if p.get("standalone"):
+            article = plain(soup.select_one(".article-mails"))
+            if p["agency"] not in article or not re.search("电子教材|电子课本", article):
+                raise ValueError("下载正文缺少明确的教材和出版单位")
+            if not re.search("即可下载|免费下载|点击下载", article) or re.search(
+                "只供在线|仅限校内|登录后|禁止下载|限时下载", article
+            ):
+                raise PermissionError("未确认公开下载条件")
+        teaching = _teaching_sets(soup, title if p.get("standalone") else "")
     seen = set()
     for a in soup.select("a[href]"):
         href = a["href"].strip()
@@ -434,8 +669,24 @@ def extract(p, url, body):
         )
         name = unquote(urlsplit(target).path.split("/")[-1])
         extension = ext(target)
+        if p["adapter"] == "tariff" and extension == "ofd" and allowed(target, p):
+            if p.get("printed_ofd") and re.fullmatch("文件下载|附件下载|附件[一二三0-9]?", label):
+                info["links"].append(
+                    dict(
+                        url=target,
+                        title=p["title"],
+                        kind="catalog",
+                        role="price_catalog",
+                        detail=dict(anchor=label, section=title, filename=name, price_table=True),
+                    )
+                )
+                seen.add(target)
+                continue
+            info["unsupported"].append([label, clean(target), "OFD 版式文件，待核对附件内容"])
+            continue
         is_file = (
             extension in EXT
+            or (extension == "et" and p["adapter"] == "tariff")
             or (
                 urlsplit(target).path.endswith("/download.jsp")
                 and bool(re.search(r"\.(?:pdf|zip|xlsx?|docx?)", label, re.I))
@@ -487,10 +738,27 @@ def extract(p, url, body):
         if label in {"", "下载", "点击下载"}:
             label = name.rsplit(".", 1)[0]
         detail = {"filename": name, "anchor": label}
-        if p["adapter"] == "teaching_sets":
-            if extension != "pdf" or id(a) not in teaching:
+        if p["adapter"] == "tariff":
+            if extension not in {"pdf", "xlsx", "xls", "et", "docx", "csv"} or a.has_attr("onclick"):
+                continue
+            if not re.search("教材|教科书|教辅|课本", label) and not re.match("^(?:附件|下载)", label):
+                continue
+            if not re.search("价格|零售价|定价|核价", label) and not re.fullmatch(
+                r"附件[：:一二三四\d\s]*", label
+            ):
+                continue
+            if re.fullmatch(r"附件[：:一二三四\d\s]*", label):
+                label = p["title"] + " · " + label
+            kind = "catalog"
+            detail.update(section=title, price_table=True)
+        elif p["adapter"] == "teaching_sets":
+            if extension != "pdf" or id(a) not in teaching or a.has_attr("onclick"):
                 continue
             label, kind, category, group = teaching[id(a)]
+            if p.get("standalone") and (
+                not re.search("年级|必修|上册|下册", label) or re.search("音频|视频|伴奏|音响", label)
+            ):
+                continue
             detail.update(section=category, group=group, anchor=label, download_title=a.get("title"))
         elif p["adapter"] == "science_support":
             card = a.find_parent(class_="databox")
@@ -511,6 +779,35 @@ def extract(p, url, body):
                 else "exercise"
             )
             detail.update(section=title, anchor=label)
+        elif p["adapter"] == "school_files":
+            if re.search("登录后下载|仅供在线|无法下载|禁止下载|仅限校内", text):
+                raise PermissionError("附件另有访问条件")
+            if not re.search(r"\.pdf$", name, re.I) and not re.search(r"\.pdf$", plain(a), re.I):
+                continue
+            if a.has_attr("onclick") and "return false" in a.get("onclick", ""):
+                continue
+            if p.get("named_list"):
+                paragraph = a.find_parent("p")
+                desc = re.sub(r"\s+", "", plain(paragraph))
+                entry = re.search(r"《([^》]+)》PDF电子课本", desc, re.I)
+                if not paragraph or not entry:
+                    continue
+                header = next(
+                    (
+                        plain(x)
+                        for x in paragraph.find_all_previous("p", limit=18)
+                        if re.fullmatch(r".{1,16}版.{1,10}教材[：:]?", plain(x))
+                    ),
+                    "",
+                )
+                if not header:
+                    continue
+                label = header.rstrip("：:") + " " + entry[1]
+                detail["publisher_label"] = header.split("版")[0] + "版"
+            if not re.search("年级|[上下]册|必修|选修|高中|小学|初中|教材|电子课本", label):
+                continue
+            detail.update(anchor=label, section=title, filename=label + ".pdf")
+            kind = classify(label, "student")
         elif p["adapter"] == "college_books":
             if p["access"] != "metadata_only" or not urlsplit(target).path.endswith("/download.jsp"):
                 continue
@@ -616,7 +913,9 @@ def extract(p, url, body):
                 url=target,
                 title=label,
                 kind=kind,
-                role="chapter"
+                role="price_catalog"
+                if p["adapter"] == "tariff"
+                else "chapter"
                 if p["adapter"] == "lesson"
                 else "companion"
                 if p["adapter"] == "sste" and kind == "bundle"
@@ -677,6 +976,24 @@ def save_page(v, p, url, r, term, parent=None, depth=0):
             removed=sorted(prev_urls - urls),
         )
     for link in info["links"]:
+        if p["adapter"] == "press_links":
+            from .press import check_art
+
+            if not check_art(v, link):
+                offer(
+                    v,
+                    {
+                        **p,
+                        "access": "metadata_only",
+                        "access_note": "含音乐内容或未核定模块的艺术教材，只登记书目",
+                    },
+                    term=term,
+                    snap=snap,
+                    page=url,
+                    parent=parent,
+                    **link,
+                )
+                continue
         if link["detail"].get("unit"):
             from .sections import register as register_section
 
@@ -701,6 +1018,7 @@ def save_page(v, p, url, r, term, parent=None, depth=0):
         "lesson",
         "teaching_sets",
         "science_books",
+        "press_links",
         "science_support",
     } and (not urls or len(urls) < len(prev_urls) * 0.8):
         v.issue(
@@ -734,6 +1052,29 @@ def save_page(v, p, url, r, term, parent=None, depth=0):
             after=len(urls),
             snapshot=snap,
         )
+    if p["adapter"] == "price_index":
+        from .price_survey import follow
+
+        follow(v, p, info, term, parent, depth)
+    if p["adapter"] == "school_subject":
+        from .tariff import school_proofs
+
+        if not school_proofs(v, snap):
+            v.issue("source", "学校原表未找到明确学期与版本列", source=p["id"], snapshot=snap)
+    if p.get("subject_proof"):
+        from .tariff import subject_proof
+
+        if not subject_proof(v, snap):
+            v.issue("source", "使用版本公告未找到明确版别和学期", source=p["id"], snapshot=snap)
+    if (
+        p["adapter"] == "tariff"
+        and not p.get("html_table")
+        and not p.get("rendered_prices")
+        and not info["links"]
+        and p["access"] == "direct_file"
+    ):
+        v.issue("source", "核价公告缺少可解析附件", source=p["id"], snapshot=snap)
+        raise ValueError("核价附件缺失或格式待核对")
     if p["access"] == "viewer_only":
         candidate(
             v,
@@ -748,7 +1089,19 @@ def save_page(v, p, url, r, term, parent=None, depth=0):
             access="viewer_only",
             state="restricted",
         )
-    if p["adapter"] == "pep" and info.get("isbn"):
+    entry = (
+        v.one(
+            "SELECT id,detail FROM candidate WHERE source_id=? AND url=? AND role='entry'",
+            (p["id"], url),
+        )
+        if p["adapter"] == "pep"
+        else None
+    )
+    if entry:
+        original = parse(entry["detail"])
+        context = {k: original[k] for k in ("stage", "subject", "number") if k in original}
+        v.update("candidate", entry["id"], snapshot_id=snap, detail=dump({**context, **info}))
+    elif p["adapter"] == "pep" and info.get("isbn"):
         candidate(
             v,
             p["id"],
@@ -769,6 +1122,7 @@ def save_page(v, p, url, r, term, parent=None, depth=0):
         "index",
         "xsc",
         "college_books",
+        "college_index",
         "standards",
     }:
         for label, target in info["nav"][: p.get("pages", 8)]:
@@ -776,7 +1130,11 @@ def save_page(v, p, url, r, term, parent=None, depth=0):
                 target != url
                 and ext(target) not in EXT
                 and (
-                    BOOKS.search(label) or "课程方案" in label or depth == 0 or EDITION_LINK.match(label)
+                    BOOKS.search(label)
+                    or "课程方案" in label
+                    or depth == 0
+                    or EDITION_LINK.match(label)
+                    or p["adapter"] == "college_index"
                 )
                 and (p["adapter"] != "standards" or "修订" in label or EDITION_LINK.match(label))
             ):
@@ -795,7 +1153,19 @@ def save_page(v, p, url, r, term, parent=None, depth=0):
 def queue_seed(v, term):
     for row in v.all("SELECT * FROM source WHERE access!='local_import' ORDER BY rowid"):
         p = parse(row["policy"])
-        if p["adapter"] in {"portal", "publisher"}:
+        if p["adapter"] in {
+            "portal",
+            "publisher",
+            "download_rows",
+            "price_index",
+            "school_library",
+            "community",
+            "edition_selection",
+            "keben",
+            "reading_links",
+            "sun_library",
+            "catalog_files",
+        }:
             continue
         for u in [p["url"], *p.get("extra", [])]:
             if ext(u) in EXT:

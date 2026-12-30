@@ -107,6 +107,30 @@ def offline_proof(v):
         page.goto(view.as_uri(), timeout=40000)
         if page.evaluate("navigator.onLine"):
             raise ConfigurationError("离线浏览器环境未生效")
+        if v.meta("priority.enabled") == "1" and v.meta("priority.build"):
+            main = v.one(
+                "SELECT p.hash,a.pages FROM priority_books p JOIN asset a ON p.hash=a.hash ORDER BY p.hash LIMIT 1"
+            )
+            if not main:
+                raise ConfigurationError("尚无可实测的主科整册")
+            page.locator("#search").fill(main["hash"])
+            href = page.locator('#grid a[href$=".pdf"]').first.get_attribute("href")
+            path = (view.parent / href).resolve()
+            if (
+                path != v.file(v.scalar("SELECT path FROM asset WHERE hash=?", (main["hash"],)))
+                or digest(path) != main["hash"]
+            ):
+                raise ConfigurationError("主科书架链接或摘要不符")
+            with fitz.open(path) as book:
+                page_num = book.page_count // 2
+                img = book[page_num].get_pixmap(matrix=fitz.Matrix(0.5, 0.5), colorspace=fitz.csGRAY)
+                if len(book) != main["pages"] or min(img.samples, default=255) > 247:
+                    raise ConfigurationError("主科正文核读失败")
+            receipt["priority"] = dict(
+                build=v.meta("priority.build"), sha256=main["hash"], pages=main["pages"], link=href
+            )
+            page.locator('a[href$="shelf/archive.html"]').click()
+            page.wait_for_url(v.file("shelf/archive.html").as_uri())
         page.check("#hasPdf")
         for item in docs:
             words = item["isbn"] or item["title"]

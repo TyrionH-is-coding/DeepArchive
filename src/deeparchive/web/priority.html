@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>新版主科书架 · DeepArchive</title>
+<style>
+:root{--paper:#f6f6f0;--ink:#192f31;--muted:#536867;--line:#d9dfd7;--accent:#135d50;--white:#fffefa;--gold:#f3cb7a;--dark:#123f39}
+*{box-sizing:border-box}body{margin:0;font:15px/1.6 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;background:var(--paper);color:var(--ink)}
+button,input,select{font:inherit;color:inherit;max-width:100%}button,select{cursor:pointer}a{color:var(--accent);text-underline-offset:3px;overflow-wrap:anywhere}button,a{touch-action:manipulation}button{border:0;background:none}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #d59238;outline-offset:2px}
+.shell{width:min(1430px,93%);margin:0 auto}header{background:var(--dark);color:white}.top{display:flex;align-items:center;justify-content:space-between;padding:18px 0;border-bottom:1px solid #ffffff24;gap:16px;flex-wrap:wrap}.brand{display:flex;gap:12px;align-items:center;font:600 19px/1.25 Georgia,serif;letter-spacing:.3px}.brand svg{color:var(--gold)}.top aside{font-size:13px;display:flex;flex-wrap:wrap;gap:18px}.top a,.top button{color:#e2efe9;text-decoration:none;padding:0;font-size:13px}.top a:hover,.top button:hover{text-decoration:underline}
+.hero{display:grid;grid-template-columns:minmax(240px,1fr) auto;align-items:end;padding:32px 0 37px;gap:24px}.eyebrow{color:#c3ded4;font-size:13px;letter-spacing:1.3px}.hero h1{font:600 clamp(30px,3.4vw,46px)/1.27 "Songti SC",SimSun,serif;letter-spacing:2px;margin:8px 0 5px}.hero p{margin:0;color:#c9e0d9;font-size:14px}
+.metrics{display:flex;gap:clamp(20px,3.6vw,60px);align-items:flex-start}.metrics button{padding:0;text-align:left;color:#d3e4de}.metrics strong{display:block;color:white;font:normal clamp(29px,3.25vw,49px)/1.16 Georgia,serif;font-variant-numeric:tabular-nums}.metrics button:first-child strong{color:var(--gold)}.metrics span{display:block;margin-top:3px;font-size:13px}
+nav{background:var(--white);border-bottom:1px solid var(--line)}nav .shell{display:flex;gap:clamp(12px,2.5vw,40px);overflow:auto}nav button{padding:15px 0 13px;white-space:nowrap;color:var(--muted);border-bottom:3px solid transparent}nav button[aria-selected=true]{border-bottom-color:var(--accent);font-weight:bold;color:var(--accent)}nav em{font-size:12px;font-style:normal;background:#e8efe9;padding:3px 7px;border-radius:6px;margin-left:6px}
+.body{display:grid;grid-template-columns:210px minmax(0,1fr);gap:30px;margin:26px auto 40px}.filter{border-right:1px solid var(--line);padding:0 24px 0 0}.filter h2{font-size:13px;font-weight:normal;color:var(--muted);margin:6px 0 12px}.subjects button{display:flex;width:100%;padding:9px 13px;margin:2px 0;border-radius:6px;justify-content:space-between;align-items:center;text-align:left;gap:5px}.subjects button span{font-size:12px;color:var(--muted)}.subjects button:hover{background:#e7ebe5}.subjects button[aria-pressed=true]{background:#d9ebe2;color:#154b40;font-weight:bold}.filter footer{margin-top:24px;padding-top:15px;border-top:1px solid var(--line);display:grid;gap:8px;font-size:13px}
+.tools{display:flex;align-items:center;flex-wrap:wrap;gap:9px}.tools input,.tools select{background:var(--white);border:1px solid #c9d4ce;border-radius:6px;height:43px;padding:0 12px;font-size:14px}.tools input{flex:2 1 230px;min-width:0}.tools select{max-width:min(100%,250px)}.tools button{color:var(--accent);font-size:14px}
+#note,.subtle{color:var(--muted);font-size:13px}#note{margin:12px 0 18px}.caption{display:flex;align-items:center;justify-content:space-between;margin:14px 0}.caption h2{font-size:17px;margin:0}.caption span{color:var(--muted);font-size:13px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr))}.book{--tab:#1a6957;background:var(--white);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:9px;padding:17px 18px 15px;position:relative;min-width:0;overflow:hidden}.book:hover{border-color:#8ca99d;box-shadow:0 4px 11px #113d3808}.meta{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--muted);flex-wrap:wrap}.label{font-weight:600;letter-spacing:.4px;color:var(--tab);border-left:4px solid var(--tab);padding:0 0 0 7px}.book h3{font-size:18px;line-height:1.5;margin:14px 0 4px;overflow-wrap:anywhere}.book p{margin:2px 0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}.book .msg{font-size:13px;color:#87541d;margin:7px 0 0}.book .actions{margin-top:auto;display:flex;align-items:center;gap:13px;padding-top:18px;flex-wrap:wrap}.actions a,.actions button{padding:4px 0;text-decoration:none;font-size:14px;color:var(--accent);font-weight:500}.actions a:first-child,.actions button.primary{padding:6px 12px;border-radius:5px;background:#e0eee7;display:inline-flex;align-items:center;justify-content:center;color:#164f42}.actions a:hover,.actions button:hover{text-decoration:underline}.book .pages{margin-left:auto;font-size:12px;color:var(--muted)}
+#pages{display:flex;align-items:center;justify-content:center;gap:22px;margin:25px 0;font-size:14px}#pages button,.control{padding:7px 13px;border:1px solid var(--line);border-radius:6px;background:var(--white)}button:disabled{cursor:default;opacity:.4}.empty{background:var(--white);border:1px solid var(--line);border-radius:10px;text-align:center;grid-column:1/-1;padding:48px 12px;color:var(--muted)}
+dialog{border:1px solid var(--line);border-radius:14px;padding:0;width:min(670px,92vw);background:var(--white);color:var(--ink);max-height:88dvh;box-shadow:0 25px 80px #0927213b}dialog::backdrop{background:#112b2eda}dialog .bar{position:sticky;top:0;background:#f1f5ef;border-bottom:1px solid var(--line);padding:19px 26px;display:flex;gap:15px;justify-content:space-between;align-items:center}dialog h2{margin:0;font-size:19px}#close{font-size:23px}#detail{padding:18px 26px 28px;overflow-wrap:anywhere}#detail p{margin:6px 0 12px}#detail h3{font-size:14px;color:var(--accent);margin:17px 0 4px}#detail a{display:block;padding:5px 0}#detail code{font-size:13px;user-select:all}.summary{width:100%;border-collapse:collapse;font-size:14px}.summary td,.summary th{padding:6px;text-align:right;border-bottom:1px solid var(--line)}.summary :first-child{text-align:left}
+.foot{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding:16px 0;margin-top:25px;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+@media(max-width:990px){.hero{grid-template-columns:1fr;padding:22px 0 25px}.metrics{gap:43px}.body{grid-template-columns:minmax(0,1fr);gap:14px;margin-top:16px}.filter{border:0;padding:0;min-width:0}.body main{min-width:0}.filter h2{display:none}.filter footer{display:flex;flex-wrap:wrap;gap:14px;border:0;margin-top:9px;padding:0}.subjects{display:flex;overflow:auto;gap:5px}.subjects button{width:auto;white-space:nowrap;padding:6px 10px}.tools select{max-width:100%}}
+@media(max-width:600px){.shell{width:92%}.top{padding:13px 0;gap:10px}.top aside{gap:12px}.top .extra{display:none}.hero{gap:16px;padding:17px 0 20px}.hero h1{font-size:29px}.hero p{font-size:13px}.metrics{justify-content:space-between;gap:7px}.metrics strong{font-size:29px}.metrics span{font-size:12px}.tools input{flex-basis:100%}.tools select{flex:1 1 100px;min-width:0;padding:0 6px}.tools button{padding:0 4px}.tools input,.tools select{height:39px}.caption h2{font-size:16px}nav button{font-size:14px;padding:12px 0 10px}.book h3{margin:8px 0 3px}#detail{padding:9px 17px 19px}dialog .bar{padding:12px 18px}.book .actions{padding-top:12px}}
+@media print{.top,.metrics,nav,.filter,.tools,#pages{display:none}.body{display:block}.book{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><div class="shell">
+<div class="top"><div class="brand"><svg width="28" height="25" viewBox="0 0 28 25" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 4q6-2 12 2 6-4 12-2v16q-6-2-12 2-6-4-12-2ZM14 6v16M6 8l4 1M18 9l4-1"/></svg>DeepArchive</div>
+<aside><button id="stats">收录范围</button>{% if d.extra %}<a href="../reports/pep-originals.html">人教 25 册</a>{% endif %}{% if d.legacy %}<a class="extra" href="../shelf/archive.html">全库档案</a>{% endif %}</aside></div>
+<section class="hero"><div><div class="eyebrow">{{ d.term|replace('-autumn',' 年秋季')|replace('-spring',' 年春季') }}　·　本机离线馆藏</div>
+<h1>新版主科书架</h1><p>{{ d.subjects|length }} 门学科　·　{{ "{:,}".format(d.pages) }} 页整册{% if d.located %}　·　{{ d.located }} 个逐册入口{% endif %}</p></div>
+<div class="metrics"><button data-go="P0"><strong>{{ d.counts.P0 or 0 }}</strong><span>正式整册</span></button>
+<button data-go="review"><strong>{{ d.goals|selectattr('state','equalto','review')|list|length }}</strong><span>有候选待核</span></button>
+<button data-go="missing"><strong>{{ d.goals|selectattr('state','equalto','missing')|list|length }}</strong><span>未收新版</span></button>
+<button id="sum"><strong>{{ d.goals|length }}</strong><span>本轮目标书目</span></button></div></section>
+</div></header>
+<nav><div role="tablist" aria-label="书目状态" id="tabs" class="shell"></div></nav>
+<div class="shell body">
+<aside class="filter"><h2>按学科筛选</h2><div class="subjects" id="subjects"></div><footer>
+<a href="../reports/priority-books.csv" download>整册核对表 ↗</a><a href="../reports/priority-goals.csv" download>目标与缺书表 ↗</a><a href="../reports/priority-retired.csv" download>已删旧版明细 ↗</a>
+</footer></aside>
+<main><div class="tools" id="tools">
+<input id="search" type="search" aria-label="搜索书目" placeholder="搜书名、年级、出版社、主编或 ISBN">
+<select id="stage" aria-label="学段"></select><select id="press" aria-label="出版社"></select><select id="state" aria-label="缺口类型" hidden></select><button id="reset">重置</button>
+</div>
+<p id="note"></p><div class="caption"><h2 id="heading"></h2><span id="count" role="status"></span></div>
+<section class="grid" id="grid" aria-label="结果"></section><section id="pages"></section>
+<div class="foot">索引生成于 {{ d.date }}　·　版本以当期书目与书内证据为准。印次单列，使用须遵守来源条件。<br>索引批次 {{ d.build }}</div>
+</main></div>
+<dialog id="modal"><div class="bar"><h2 id="modal-title"></h2><button id="close" aria-label="关闭">×</button></div><section id="detail"></section></dialog>
+<script id="data" type="application/json">{{ d|tojson }}</script>
+<script>{% include "priority.js" %}</script>
+</body>
+</html>

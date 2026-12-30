@@ -136,6 +136,7 @@ def compact_item(row, verified=frozenset()):
             "check",
             "match",
             "pending",
+            "use_scope",
             "keywords",
         )
         if row.get(k)
@@ -153,7 +154,9 @@ def compact_item(row, verified=frozenset()):
         for e in row["evidence"]
     ]
     d["files"] = []
-    for f in row["files"]:
+    from .sections import reading_order
+
+    for f in reading_order(row["files"]) if row.get("sections") else row["files"]:
         x = {
             k: f.get(k)
             for k in (
@@ -179,6 +182,7 @@ def compact_item(row, verified=frozenset()):
                 "version",
                 "parent",
                 "member",
+                "use_scope",
             )
         }
         if f["technical"] == "passed" and f["format"] == "pdf":
@@ -186,6 +190,8 @@ def compact_item(row, verified=frozenset()):
             if f["hash"] not in verified:
                 x["other_pdf"] = True
         x["source"] = safe_url(f["page"] or f["url"])
+        if f.get("rights"):
+            x["rights"] = safe_url(f["rights"])
         x["date"] = local(f["acquired"])[:10] if f["acquired"] else None
         d["files"].append(x)
     if row["reviews"]:
@@ -216,7 +222,9 @@ def display(v, lib, status, *, shelf=False):
     _, verified = lib.verified_holdings()
     data = {
         "labels": LABELS,
+        "priority": bool(v.meta("priority.build")) and v.meta("priority.enabled") == "1",
         "demo": v.meta("demo") == "1",
+        "discovery": v.file("reports/latest/discovery.html").is_file(),
         "items": [compact_item(r, verified) for r in lib.items.values()],
         "status": {k: x for k, x in status.items() if k not in ("run",)},
     }
@@ -264,6 +272,8 @@ def template(data, mode, prefix):
         mode=mode,
         prefix=prefix,
         demo=data.get("demo"),
+        priority=data.get("priority"),
+        discovery=data.get("discovery"),
         data=dump(data)
         .replace("&", "\\u0026")
         .replace("<", "\\u003c")
@@ -275,16 +285,34 @@ def template(data, mode, prefix):
 
 def rebuild(v, lib, status, shortcuts=False, *, projection=None):
     data = (
-        {k: projection[k] for k in ("labels", "demo", "items", "status")}
+        {
+            k: projection[k]
+            for k in ("labels", "demo", "items", "status", "discovery", "priority")
+            if k in projection
+        }
         if projection is not None
         else display(v, lib, status, shelf=True)
     )
     path = v.file("shelf/index.html")
-    atomic(path, template(data, "shelf", "../"))
+    main = None
+    if data.get("priority"):
+        from . import priority_reports
+
+        atomic(v.file("shelf/archive.html"), template(data, "shelf", "../"))
+        if not priority_reports.write(v):
+            raise ValueError("主科索引尚未建立，请先执行 priority")
+        if shortcuts:
+            main = {r["hash"] for r in v.sql("SELECT hash FROM priority_books")}
+    else:
+        atomic(path, template(data, "shelf", "../"))
     if shortcuts:
         for row in data["items"]:
             for f in row["files"]:
-                if not f.get("path") or f["match"] == "rejected":
+                if (
+                    not f.get("path")
+                    or f["match"] == "rejected"
+                    or (main is not None and f["hash"] not in main)
+                ):
                     continue
                 name = safe_name(row["title"], 54) + "-" + str(f["part"]) + "-" + f["hash"][:10] + ".url"
                 target = inside(v.file("shelf/files"), name)

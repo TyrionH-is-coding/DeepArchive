@@ -16,6 +16,8 @@ def _header(cells):
             f = "paired_version"
         elif name == "配套教材":
             f = "paired_version"
+        elif name == "序号":
+            f = "serial"
         elif name == "书号":
             f = "book_number"
         elif re.fullmatch(r"(?:定价|价格|零售价)(?:\(元\))?", name):
@@ -140,6 +142,8 @@ def bulletin_rows(path, policy):
                 info.update(kind="exercise", scope="supplement")
             elif policy.get("price_table"):
                 info.update(kind=classify(title, "student"), scope="price_listing")
+                if "price" in cols:
+                    info["price_field"] = clean_cell(header.cells[cols.index("price")])
                 if "高中" in title:
                     info["stage"] = "普通高中"
             grade = norm(info.get("grade"))
@@ -215,6 +219,8 @@ def grouped_prices(path, policy):
         info = dict(
             group,
             title_raw=title,
+            serial=values["序号"],
+            price_field="定价",
             price=values["定价"],
             paper=values.get("纸张规格"),
             specification=values.get("开本"),

@@ -46,6 +46,12 @@ def retry(v, term, *, job=None, ocr=False, source=None):
     if source:
         cond += " AND source_id=?"
         args.append(source)
+    if v.meta("priority.enabled") == "1":
+        from .priority_jobs import targeted
+
+        ids = [r["job"] for r in targeted(v, term)]
+        cond += " AND id IN (SELECT value FROM json_each(?))"
+        args.append(dump(ids))
     changes = v.sql(
         """UPDATE job SET state='queued',next_check=NULL,updated=? WHERE state IN ('failed','blocked','gone','quarantine','restricted','paused')"""
         + cond,
@@ -123,12 +129,12 @@ def consume(v):
     return results
 
 
-def local_task(v, j, resolver=None):
+def local_task(v, j, resolver=None, *, prepared=None):
     term = j["term"]
     p = parse(j["payload"])
     kind = j["kind"]
     if kind in ("analyze", "ocr"):
-        ev = verify.analyze(v, j["ref"], term)
+        ev = verify.analyze(v, j["ref"], term, prepared=prepared)
         review.match_asset(v, j["ref"])
         error = ev.get("ocr_error") if kind == "ocr" else None
         return (
@@ -144,6 +150,25 @@ def local_task(v, j, resolver=None):
             return "blocked", str(exc), {"container": j["ref"]}
         return "done", None, {"members": members}
     if kind == "catalog":
+        from .sources import policy_for
+
+        policy = policy_for(v, j["source_id"])
+        if policy.get("adapter") == "edition_selection" and policy.get("style", "").startswith(
+            "reference"
+        ):
+            from .adoption_catalog import register
+
+            proof = register(v, j["ref"])
+            if proof.get("conflicts"):
+                return "blocked", "同一版次目录重复定位有冲突", proof
+            return "done", None, {"reference": proof, "counted": 0}
+        if policy.get("adapter") in {"tariff", "price_index"} and policy.get("price_table"):
+            from .tariff import register_tariff
+
+            rows = register_tariff(v, j["ref"])
+            if rows:
+                return "done", None, {"price_rows": len(rows), "counted": 0}
+            return "blocked", "价格表未取得可靠列边界", {"price_rows": 0}
         added = catalog.parse_catalog(v, j["ref"], term)
         if added:
             v.setmeta("rematch", 1)
@@ -163,11 +188,11 @@ def local_task(v, j, resolver=None):
     raise ConfigurationError("未支持的任务类型")
 
 
-def execute(v, j, batch, resolver=None):
+def execute(v, j, batch, resolver=None, *, prepared=None):
     v.room()
     jobs.claim(v, j)
     try:
-        status, error, ev = local_task(v, j, resolver)
+        status, error, ev = local_task(v, j, resolver, prepared=prepared)
     except (KeyboardInterrupt, Pause):
         v.db.rollback()
         jobs.record(v, j, "paused", error="中断前的本地任务待恢复")
@@ -271,11 +296,12 @@ def local_queue(v, term, kinds, batch, hook=None, history=False):
             queue = jobs.due(v, term, kinds, limit=150)
         if not queue:
             break
-        for j in queue:
-            if hook:
-                hook()
-            execute(v, j, batch, resolver)
-            handled += 1
+        with contextlib.closing(verify.analysis_jobs(v, queue)) as prepared_jobs:
+            for j, prepared in prepared_jobs:
+                if hook:
+                    hook()
+                execute(v, j, batch, resolver, prepared=prepared)
+                handled += 1
     return handled
 
 
@@ -308,6 +334,23 @@ def pipeline(
     open_report=False,
 ):
     from .reports import progress_receipt, report
+
+    if v.meta("priority.enabled") == "1" and not only_catalog:
+        from .priority_jobs import workflow
+
+        _, code = workflow(
+            v,
+            term,
+            download=not offline,
+            scan=True,
+            offline=offline,
+            scheduled=not resume,
+            max_files=max_files,
+            max_mib=max_mib,
+            open_report=open_report,
+            full_report=True,
+        )
+        return code
 
     params = dict(
         profile="national",
@@ -354,6 +397,9 @@ def pipeline(
         log.info("start %s %s", v.run_id, term)
         try:
             v.room()
+            from .baseline import read_baseline
+
+            scope = read_baseline(v, term)
             stats["recovered"] = archive.recover(v)
             archive.reconcile_restrictions(v)
             sources.reconcile_scope(v)
@@ -363,6 +409,10 @@ def pipeline(
                 stats["scan"] = verify.verify_all(v)
             if not offline:
                 sources.queue_seed(v, term)
+                if scope:
+                    from .price_survey import queue
+
+                    queue(v, term)
                 survey.plan_regions(v, term)
                 survey.plan_publishers(v, term)
                 local_results(v, term)
@@ -377,10 +427,9 @@ def pipeline(
                 traffic = jobs.Traffic(
                     v.home, v.cfg, None if max_mib is None else int(max_mib * 1024**2)
                 )
-                cycle = 0
-                while True:
+
+                def drain_public():
                     hook()
-                    plan_search(v, term)
                     if jobs.due(v, term, jobs.NETWORK, only_catalog, 1):
                         count = jobs.drain(
                             v,
@@ -397,6 +446,16 @@ def pipeline(
                         )
                         for k, n in count.items():
                             stats[k] = stats.get(k, 0) + n
+
+                cycle = 0
+                while True:
+                    hook()
+                    plan_search(v, term)
+                    drain_public()
+                    if scope and cycle == 0 and op == "run" and not only_catalog:
+                        from .discovery import ordinary_recheck
+
+                        stats["browser_updates"] = ordinary_recheck(v, term, drain_public, hook)
                     recovered = jobs.reuse_failed(v, term)
                     if recovered:
                         stats["reused"] = stats.get("reused", 0) + recovered
@@ -426,6 +485,12 @@ def pipeline(
             if not only_catalog and not offline and op != "discover":
                 survey.schedule_all_gaps(v, term)
                 stats["searches"] = local_queue(v, term, RESOLVE, batch, hook, True)
+            if scope:
+                from .discovery import close_index
+
+                stats["discovery"] = close_index(
+                    v, term, fresh=op == "run" and not only_catalog, hook=hook
+                )
             stats["sampled"] = qa_sample(v)
             hook()
             batch.flush()

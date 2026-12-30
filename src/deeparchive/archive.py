@@ -82,6 +82,30 @@ def inspect_file(path, hint=""):
         if reason:
             raise RestrictedAsset(reason)
         raise InvalidAsset("返回 HTML，未取得附件")
+    if hint in {"jpg", "jpeg", "png"}:
+        import warnings
+
+        from PIL import Image
+
+        is_png = hint == "png"
+        start, finish = (
+            (b"\x89PNG\r\n\x1a\n", b"IEND\xaeB\x60\x82") if is_png else (b"\xff\xd8\xff", b"\xff\xd9")
+        )
+        if not head.startswith(start) or not end.rstrip().endswith(finish):
+            raise InvalidAsset("公示原图文件头或结束标记异常")
+        try:
+            with warnings.catch_warnings():
+                # 限定单通道、非渐进 JPEG 的解码内存。仍由 Pillow 拦截双倍像素上限以上的异常文件。
+                warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+                with Image.open(path, formats=["PNG" if is_png else "JPEG"]) as im:
+                    gray_scan = im.format == "JPEG" and im.mode == "L" and not im.info.get("progressive")
+                    limit = 144 * 1024**2 if gray_scan else Image.MAX_IMAGE_PIXELS
+                    if im.width * im.height > limit or getattr(im, "n_frames", 1) != 1:
+                        raise InvalidAsset("原图过大，需另行复核")
+                    im.load()
+                    return "png" if is_png else "jpg", 1
+        except (OSError, Image.DecompressionBombError) as exc:
+            raise InvalidAsset("公示原图无法解码") from exc
     if head.lstrip().startswith(b"\x25PDF-"):
         if b"%%EOF" not in end:
             raise InvalidAsset("PDF 截断或缺少结束标记")
@@ -105,6 +129,14 @@ def inspect_file(path, hint=""):
             raise InvalidAsset("PDF 无法解析 " + type(e).__name__) from e
     if hint == "pdf":
         raise InvalidAsset("缺少 PDF 文件头")
+    if hint == "ofd":
+        from .folio import documents
+
+        try:
+            with zipfile.ZipFile(path) as z:
+                return "ofd", len(documents(z))
+        except Exception as exc:
+            raise InvalidAsset("OFD 的结构或页索引无效") from exc
     if head.startswith(b"PK") and zipfile.is_zipfile(path):
         with zipfile.ZipFile(path) as z:
             names = set(z.namelist())
@@ -122,6 +154,21 @@ def inspect_file(path, hint=""):
             if "META-INF/container.xml" in names:
                 return "epub", None
             return "zip", None
+    if head.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1") and hint == "et":
+        # WPS 表格扩展名并不保证内容是 BIFF。先用只读解析器确认 Workbook 流，
+        # 保留原下载字节和附件名，不调用桌面办公软件，也不执行宏和链接。
+        import xlrd
+
+        try:
+            book = xlrd.open_workbook(path, on_demand=True, formatting_info=True)
+            try:
+                if not book.nsheets or not book.biff_version:
+                    raise InvalidAsset("未找到可读的工作表")
+            finally:
+                book.release_resources()
+        except Exception as exc:
+            raise InvalidAsset("WPS 表格没有通过只读 BIFF 结构核对") from exc
+        return "xls", None
     if head.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1") and hint in {"xls", "doc", "ppt"}:
         return hint, None
     if head.startswith(b"Rar!\x1a\x07"):
@@ -168,13 +215,40 @@ def quarantine(v, path, cid, reason, sha=None):
 
 
 def object_path(sha, fmt):
-    if not re.fullmatch("[a-f0-9]{64}", sha) or fmt not in EXT:
+    if not re.fullmatch("[a-f0-9]{64}", sha) or fmt not in EXT | {"ofd", "jpg", "png"}:
         raise ConfigurationError("非法对象标识")
     return f"objects/sha256/{sha[:2]}/{sha[2:4]}/{sha}.{fmt}"
 
 
+def seal_object(v, sha, fmt):
+    """只对校验通过的对象设置只读。禁止沿链接更改外部文件或收件箱属性。"""
+    rel = object_path(sha, fmt)
+    dest = v.file(rel)
+    info = dest.lstat()
+    if dest != v.home / rel or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ConfigurationError("原件位置存在链接，未更改文件属性")
+    write = stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH
+    if info.st_mode & write:
+        dest.chmod(stat.S_IMODE(info.st_mode) & ~write)
+        if dest.stat().st_mode & write:
+            raise ConfigurationError("无法确认原件的只读属性")
+        return True
+    return False
+
+
 def store(
-    v, cid, result, *, parent=None, member=None, part=1, total=1, version=None, original=True, depth=0
+    v,
+    cid,
+    result,
+    *,
+    parent=None,
+    member=None,
+    part=1,
+    total=1,
+    version=None,
+    original=True,
+    depth=0,
+    restore_personal=False,
 ):
     c = v.one("SELECT * FROM candidate WHERE id=?", (cid,))
     if not c:
@@ -184,11 +258,22 @@ def store(
     if c["role"] == "chapter" and detail.get("section_target"):
         part, total, version = detail["part"], detail["total"], detail["version"]
     hint = ext(member or c["url"])
-    if not hint:
-        hint = ext(parse(c["detail"]).get("filename", ""))
+    if (
+        not hint
+        or hint in {"jsp", "asp", "aspx", "php"}
+        or detail.get("public_button")
+        or detail.get("via") == "community"
+    ):
+        hint = ext(detail.get("filename", "")) or hint
     try:
         if not path or not path.exists() or path.stat().st_size != result.size:
             raise InvalidAsset("长度不一致")
+        if hint == "et" and not (c["role"] == "price_catalog" and detail.get("price_table")):
+            raise InvalidAsset("只接收已登记核价表的 WPS 附件")
+        if hint in {"jpg", "jpeg", "png"} and not (
+            c["role"] == "price_catalog" and detail.get("price_image")
+        ):
+            raise InvalidAsset("仅接收核价公告明确标注的原表照片")
         fmt, pages = inspect_file(path, hint)
         if digest(path) != result.sha:
             raise InvalidAsset("哈希不一致")
@@ -202,6 +287,18 @@ def store(
     dest = v.file(rel)
     dest.parent.mkdir(exist_ok=True, parents=True)
     before = v.one("SELECT * FROM asset WHERE hash=?", (sha,))
+    recovered = []
+    if restore_personal:
+        from . import personal
+
+        recovered = personal.withdrawn(v, c, before, path)
+        if not recovered or parent or member or not original or part != 1 or total != 1:
+            raise InvalidAsset("个人学习原件恢复依据不足")
+        detail = personal.marked(detail, recovered)
+    if (before and before["technical"] == "retired" and not recovered) or v.scalar(
+        "SELECT 1 FROM priority_retired WHERE hash=?", (sha,)
+    ):
+        raise InvalidAsset("已由同书系新版替换，不重新加入旧原件")
     if dest.exists() and digest(dest) != sha:
         damaged = v.file(f"quarantine/{uid()}.damaged")
         os.replace(dest, damaged)
@@ -239,6 +336,12 @@ def store(
         url=c["url"],
         final_url=result.url,
     )
+    if detail.get("school_only"):
+        record.update(use_scope=detail["use_scope"], rights=detail["rights"], card_id=detail["card_id"])
+    if detail.get("via") == "community":
+        record.update(
+            {k: detail[k] for k in ("use_scope", "rights", "repository", "commit", "git_path", "parts")}
+        )
     atomic(journal, dump(record))
     if path != dest:
         if not path.is_relative_to(v.home / "staging"):
@@ -247,6 +350,7 @@ def store(
             path.unlink(missing_ok=True)
         else:
             os.replace(path, dest)
+    seal_object(v, sha, fmt)
     result.path = dest
     sid, _ = snapshot(
         v,
@@ -254,7 +358,23 @@ def store(
         c["url"],
         result,
         c["title"],
-        {"parent": parent, "member": member},
+        {
+            "parent": parent,
+            "member": member,
+            **(
+                {
+                    k: record[k]
+                    for k in ("use_scope", "rights", "repository", "commit", "git_path", "parts")
+                }
+                if detail.get("via") == "community"
+                else {}
+            ),
+            **(
+                {k: record[k] for k in ("use_scope", "rights", "card_id")}
+                if detail.get("school_only")
+                else {}
+            ),
+        },
     )
     if not before:
         v.add(
@@ -265,7 +385,9 @@ def store(
         )
         v.event("asset.created", record["id"], sha256=sha, role=c["role"])
         append(v.file(f"manifests/{v.run_id or 'manual'}.jsonl"), record)
-    elif before["technical"] == "failed":
+    elif before["technical"] == "failed" or recovered:
+        if recovered:
+            personal.reinstate(v, c, sha, recovered)
         v.sql("UPDATE asset SET technical='passed',checked=? WHERE hash=?", (stamp, sha))
         v.event("asset.recovered", before["id"], sha256=sha)
     acquired = v.sql(
@@ -292,7 +414,15 @@ def store(
             # An earlier job for the same bytes and site may already be complete.
             # Refresh provenance and matching without re-reading the same PDF.
             v.setmeta("rematch", 1)
-        v.enqueue("analyze", c["term"], sha, {"candidate": cid}, source=c["source_id"], priority=3)
+        v.enqueue(
+            "analyze",
+            c["term"],
+            sha,
+            {"candidate": cid},
+            source=c["source_id"],
+            priority=3,
+            reopen=bool(recovered),
+        )
     if c["kind"] == "catalog" and fmt in ("pdf", "docx", "xls", "xlsx", "csv"):
         v.enqueue(
             "catalog", c["term"], sid, {"candidate": cid, "hash": sha}, source=c["source_id"], priority=3
@@ -373,7 +503,7 @@ def member_name(item):
     return name.replace("\\", "/")
 
 
-def _register_member(v, sha, c, depth, index, name, out):
+def _register_member(v, sha, c, depth, index, name, out, *, section=None):
     member = PurePosixPath(name)
     title = member.stem
     policy = policy_for(v, c["source_id"])
@@ -384,18 +514,28 @@ def _register_member(v, sha, c, depth, index, name, out):
             title = c["title"] + " · " + title
     kind = classify(title, fallback)
     url = f"archive:{sha}/{index}/{name}"
+    detail = {"parent": sha, "member": name}
+    access = "local_import"
+    role = role_for(title, kind)
+    if section:
+        detail.update(
+            section, unit=title, filename=member.name, via=section["delivered_format"] + "_member"
+        )
+        kind = c["kind"]
+        access = "school_only"
+        role = "chapter"
     child = candidate(
         v,
         c["source_id"],
         url,
         title,
         kind,
-        role_for(title, kind),
+        role,
         c["term"],
         page=c["page"],
         snap=c["snapshot_id"],
-        access="local_import",
-        detail={"parent": sha, "member": name},
+        access=access,
+        detail=detail,
     )
     store(
         v,
@@ -456,6 +596,11 @@ def _packed_pdfs(v, sha, c, path, depth):
     with tempfile.TemporaryDirectory(dir=v.file("staging"), prefix="packed-") as tmp:
         directory = Path(tmp)
         rows = _read_packed(v, path, directory)
+        units = {}
+        if parse(c["detail"]).get("school_only"):
+            from .sections import school_sections
+
+            units = school_sections(v, c, sha, [i for i, r in enumerate(rows) if r["state"] == "pdf"])
         for i, r in enumerate(rows):
             name = r["name"]
             if r["state"] == "unsafe":
@@ -477,7 +622,7 @@ def _packed_pdfs(v, sha, c, path, depth):
             ):
                 raise PackedUnavailable("压缩成员与已核清单不一致")
             try:
-                _register_member(v, sha, c, depth, i, name, out)
+                _register_member(v, sha, c, depth, i, name, out, section=units.get(i))
                 saved += 1
             except InvalidAsset:
                 r["state"] = "quarantine"
@@ -517,11 +662,27 @@ def unpack(v, sha, cid, depth=0):
     saved = 0
     size = 0
     with zipfile.ZipFile(path) as z:
+        school = parse(c["detail"]).get("school_only")
+        if school:
+            from .sections import school_sections
+
+            units = school_sections(
+                v,
+                c,
+                sha,
+                [
+                    i
+                    for i, m in enumerate(z.infolist())
+                    if not m.is_dir() and m.filename.lower().endswith(".pdf")
+                ],
+            )
         for index, item in enumerate(z.infolist()):
             if index >= 1500:
                 v.issue("zip", "成员数量超限", candidate=cid, sha=sha)
                 break
             if item.is_dir():
+                continue
+            if school and index not in units:
                 continue
             name = member_name(item)
             member = PurePosixPath(name)
@@ -552,7 +713,9 @@ def unpack(v, sha, cid, depth=0):
                         dst.write(block)
                 if count != item.file_size:
                     raise ValueError("解包长度不符")
-                _register_member(v, sha, c, depth, index, name, out)
+                _register_member(
+                    v, sha, c, depth, index, name, out, section=units[index] if school else None
+                )
                 saved += 1
             except InvalidAsset:
                 continue

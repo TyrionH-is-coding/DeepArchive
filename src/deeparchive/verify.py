@@ -202,11 +202,87 @@ def barcode_isbn(page):
     factor = min(2.5, 3000 / max(page.rect.width, page.rect.height, 1))
     pix = page.get_pixmap(matrix=fitz.Matrix(factor, factor), colorspace=fitz.csGRAY)
     im = Image.frombytes("L", (pix.width, pix.height), pix.samples)
-    return [
+    found = [
         x.text
         for x in zxingcpp.read_barcodes(im, formats=zxingcpp.BarcodeFormat.EAN13)
         if isbn_valid(x.text)
     ]
+    if found:
+        return list(dict.fromkeys(found))
+    if page.rect.width <= page.rect.height:
+        # 细小矢量条码在整页缩略图下会混在一起。重绘原页下部两个角，
+        # 仍要求原始条码可直接解码，不能按出版社前缀补数字。
+        w, h = page.rect.width, page.rect.height
+        zoom = min(4.5, 3400 / max(w, h * 0.5, 1))
+        if zoom <= factor:
+            return []
+        for start, end in ((0.57, 1), (0, 0.43)):
+            pix = page.get_pixmap(
+                matrix=fitz.Matrix(zoom, zoom),
+                colorspace=fitz.csGRAY,
+                clip=fitz.Rect(w * start, h * 0.70, w * end, h),
+            )
+            if not pix.width or not pix.height:
+                continue
+            im = Image.frombytes("L", (pix.width, pix.height), pix.samples)
+            found.extend(
+                x.text
+                for x in zxingcpp.read_barcodes(
+                    im,
+                    formats=zxingcpp.BarcodeFormat.EAN13,
+                    try_rotate=False,
+                    try_invert=False,
+                    try_downscale=False,
+                )
+                if isbn_valid(x.text)
+            )
+        return list(dict.fromkeys(found))
+    return cover_barcode(page)
+
+
+def cover_barcode(page):
+    """整幅扫描封套。按原始采样密度取封底下部，横向放大以分开相邻的细条。"""
+    from PIL import ImageFilter
+
+    w, h = page.rect.width, page.rect.height
+    for info in page.get_image_info():
+        rect = fitz.Rect(info["bbox"])
+        if rect.is_empty or (rect & page.rect).get_area() < 0.75 * w * h:
+            continue
+        scale = info["width"] / rect.width
+        if not 750 <= scale * w <= 3600 or scale * h > 3200:
+            continue
+        zone = fitz.Rect(w * 0.095, h * 0.71, w * 0.50, h * 0.98)
+        pix = page.get_pixmap(
+            clip=zone, matrix=fitz.Matrix(scale, scale), colorspace=fitz.csGRAY, alpha=False
+        )
+        raw = Image.frombytes("L", (pix.width, pix.height), pix.samples)
+        box = raw.crop(
+            (int(raw.width * 0.35), int(raw.height * 0.1), int(raw.width * 0.97), int(raw.height * 0.92))
+        )
+        codes = set()
+        size = (box.width * 3, box.height)
+        smooth = box.resize(size, Image.Resampling.LANCZOS)
+        for img in (
+            box.resize(size, Image.Resampling.NEAREST),
+            smooth,
+            smooth.filter(ImageFilter.UnsharpMask(1.95, 135, 5)),
+        ):
+            for cut in (128, 150):
+                binary = img.point([0] * cut + [255] * (256 - cut))
+                for item in zxingcpp.read_barcodes(
+                    binary,
+                    formats=zxingcpp.BarcodeFormat.EAN13,
+                    binarizer=zxingcpp.Binarizer.FixedThreshold,
+                    try_rotate=False,
+                    try_invert=False,
+                    try_downscale=False,
+                ):
+                    if isbn_valid(item.text):
+                        codes.add(item.text)
+        # 不取不同二值化结果间有分歧的读数。
+        return list(codes) if len(codes) == 1 else []
+    return []
 
 
 EDITION = re.compile(r"(?:19|20)\d{2}年(?:(?:0?[1-9]|1[0-2])月)?第[\d一二三四五六七八九十]+版")
@@ -243,6 +319,10 @@ def conflicting_edition(ev):
     if len(set(dates)) > 1:
         return True
     text = norm("\n".join(ev.get("sample", {}).values()))
+    if dates and (d := re.match(r"(\d{4})年(\d{1,2})月", dates[0])):
+        printed = re.findall(r"((?:19|20)\d{2})年(\d{1,2})月第\d+次印刷", text)
+        if any((int(y), int(m)) < (int(d[1]), int(d[2])) for y, m in printed):
+            return True
     markers = set(EDITION_MARK.findall(text))
     return len(markers) > 1 or bool(
         dates and markers and not markers.intersection(EDITION_MARK.findall(dates[0]))
@@ -253,7 +333,15 @@ def illegible_text(text):
     """A missing font mapping may produce long runs of controls instead of glyphs."""
     compact = re.sub(r"\s+", "", text)
     controls = len(re.findall(r"[\x00-\x1f\x7f-\x9f\ufffd]", compact))
-    return controls >= max(5, len(compact) * 0.025)
+    if controls >= max(5, len(compact) * 0.025):
+        return True
+    # 有些扫描本映射成连续的 ASCII 标点。仅在缺少汉字、反复出现这种乱码时触发 OCR。
+    return bool(
+        len(compact) >= 28
+        and not re.search(r"[\u3400-\u9fff]", compact)
+        and len(re.findall(r"""[!"#$%&'()*+,./:;<=>?@]{3,}""", compact)) >= 3
+        and len(re.findall(r"""[!"#$%&'()=]""", compact)) >= len(compact) * 0.35
+    )
 
 
 def inspect_pdf(path, cache, cfg, catalog=False):
@@ -377,6 +465,9 @@ def inspect_pdf(path, cache, cfg, catalog=False):
             date for rows in imprint.values() for row in rows for date in EDITION.findall(row)
         )
         barcode = barcode_isbn(doc[-1]) if not catalog and count >= 8 else []
+        if not catalog and count >= 8 and doc[0].rect.width > doc[0].rect.height:
+            # 整幅封套有时在第一页，左侧为封底。
+            barcode = list(dict.fromkeys(barcode_isbn(doc[0]) + barcode))
         return {
             "pages": count,
             "landscape_pages": sum(1 for page in doc if page.rect.width > 1.18 * page.rect.height),
@@ -401,6 +492,42 @@ def inspect_pdf(path, cache, cfg, catalog=False):
         }
 
 
+def ocr_references(raw, count):
+    """OCR 常把目录页码列单独分行。须同时看到条目、多个带引导符的页码及递增顺序。"""
+    lines = [norm(s) for s in raw.splitlines()]
+    headings = sum(
+        bool(re.search(r"第[一二三四五六七八九十\d]+[章节]|^\d+单元|^附录|^本章自我评价|^活动记录", s))
+        for s in lines
+    )
+    if headings < 2 or not 8 <= count <= 300:
+        return []
+    beyond = []
+    leaders = 0
+    for s in lines:
+        if not (m := re.fullmatch(r"([…·.。乛一]{0,10})(\d{2,3})[一]?", s)):
+            continue
+        number = int(m[2])
+        if count + 2 < number <= min(799, count * 4) and (not beyond or number > beyond[-1]):
+            beyond.append(number)
+            leaders += bool(m[1])
+    return beyond if len(beyond) >= 3 and leaders >= 2 else []
+
+
+def example_values(raw, numbers):
+    """一图一文重复列举的数据，不能只因紧接目录就算作书末页码。"""
+    if len(numbers) < 4 or re.search(r"目\s*录|(?:\.{3,}|…{2,}|!{3,})[^\S\n]*\d+[^\S\n]*$", raw, re.M):
+        return False
+    values = {int(line.strip()) for line in raw.splitlines() if re.fullmatch(r"\s*\d{1,3}\s*", line)}
+    if not set(numbers) <= values:
+        return False
+    # 图中的独立数字还须在本页正文以连续、逗号分隔的数值再次出现。
+    compact = re.sub(r"\s+", "", raw)
+    return any(
+        set(numbers) <= set(map(int, re.split("[,、]", m[0])))
+        for m in re.finditer(r"(?<!\d)\d{1,3}(?:[,、]\d{1,3}){3,}(?!\d)", compact)
+    )
+
+
 def toc_warnings(ev):
     """目录页明确指向超出本文件的印刷页时提示，不自动认定缺失哪一页。"""
     count = ev["pages"]
@@ -411,6 +538,9 @@ def toc_warnings(ev):
     after_toc = 0
     for n in range(1, min(count + 1, 12)):
         raw = unicodedata.normalize("NFKC", ev.get("sample", {}).get(str(n), ""))
+        if n in ev.get("ocr_pages", []) and (numbers := ocr_references(raw, count)):
+            result.append({"page": n, "printed": numbers, "basis": "OCR 目录独立页码列"})
+            continue
         if re.search(r"目\s*录", raw[:150]):
             after_toc = n + 3
         if n > after_toc and not (len(re.findall(r"\.{3,}|…{2,}|!{3,}", raw)) >= 3):
@@ -432,6 +562,17 @@ def toc_warnings(ev):
                 refs.append(int(p[0]))
         beyond = sorted(set(x for x in refs if count + 2 < x < 800))
         if len(beyond) >= 2:
+            if n not in ev.get("ocr_pages", []) and example_values(raw, beyond):
+                continue
+            if n in ev.get("ocr_pages", []) and any(
+                proof.get("page") == n
+                and proof.get("detected") == beyond
+                and proof.get("operator")
+                and proof.get("printed")
+                and max(proof["printed"]) <= count
+                for proof in ev.get("toc_readback", [])
+            ):
+                continue
             result.append({"page": n, "printed": beyond})
     return result
 
@@ -566,24 +707,109 @@ def apply_analysis(v, sha, ev, term):
     v.event("asset.analyzed", asset["id"], blocking=ev["blocking"], ocr_pending=bool(ev["ocr_error"]))
 
 
-def analyze(v, sha, term):
+def analyze(v, sha, term, *, prepared=None):
     asset = v.one("SELECT * FROM asset WHERE hash=?", (sha,))
     catalog = bool(v.scalar("SELECT 1 FROM acquisition WHERE hash=? AND role='catalog'", (sha,)))
-    ev = inspect_pdf(v.file(asset["path"]), v.home / "cache", v.cfg, catalog)
+    ev = (
+        prepared.result()
+        if prepared is not None
+        else inspect_pdf(v.file(asset["path"]), v.home / "cache", v.cfg, catalog)
+    )
     if asset.get("evidence"):
         from .storage import parse
 
-        if note := parse(asset["evidence"]).get("visual_toc"):
-            ev["visual_toc"] = note
+        previous = parse(asset["evidence"])
+        for field in ("visual_toc", "toc_readback", "example_readback"):
+            if previous.get(field):
+                ev[field] = previous[field]
     apply_analysis(v, sha, ev, term)
     return ev
 
 
+def read_chapter(path, sha, cache, options):
+    """工作进程只读原件。数据库、复核结论和报告全部由主进程写入。"""
+    if digest(path) != sha:
+        raise ValueError("预读原件校验不符")
+    return inspect_pdf(path, cache, {"verify": options, "ai": {"enabled": False}}, False)
+
+
+def spawn_ready():
+    """Windows 控制台入口可能是带 __main__.py 的 zip 启动器，子进程按模块导入。"""
+    import __main__
+
+    script = Path(getattr(__main__, "__file__", "") or "")
+    spec = getattr(__main__, "__spec__", None)
+    return script.is_file() or (
+        getattr(spec, "name", "") == "__main__"
+        and script.name == "__main__.py"
+        and script.parent.suffix.lower() == ".exe"
+        and script.parent.is_file()
+    )
+
+
+def analysis_jobs(v, queue):
+    """对分章包和社区材料的大批量初检预读。每批至多保留两组工作进程的结果。"""
+    from concurrent.futures import ProcessPoolExecutor
+    from itertools import batched
+    from multiprocessing import get_context
+
+    options = v.cfg["verify"]
+    workers = min(
+        4,
+        int(options.get("analysis_workers", 3)),
+        max(1, (os.cpu_count() or 1) // 2),
+        (psutil.virtual_memory().available // MIB - 2048) // (512 + max(1, options.get("ocr_mib", 768))),
+    )
+    if (
+        workers < 2
+        or v.cfg.get("ai", {}).get("enabled")
+        or sum(j["kind"] == "analyze" for j in queue) < 6
+        or not spawn_ready()
+    ):
+        for job in queue:
+            yield job, None
+        return
+    paths = {}
+    for j in queue:
+        if j["kind"] != "analyze":
+            continue
+        path = v.scalar(
+            """SELECT path FROM asset WHERE hash=? AND technical='passed'
+            AND format='pdf' AND EXISTS(SELECT 1 FROM acquisition WHERE hash=asset.hash)
+            AND NOT EXISTS(SELECT 1 FROM acquisition ac JOIN candidate c ON c.id=ac.candidate_id
+                           WHERE ac.hash=asset.hash AND ac.role!='chapter' AND c.access!='community')""",
+            (j["ref"],),
+        )
+        if path:
+            paths[j["id"]] = v.file(path)
+    if len(paths) < 6:
+        for job in queue:
+            yield job, None
+        return
+    with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as pool:
+        for group in batched(queue, workers * 2):
+            v.room()
+            pending = {
+                j["id"]: pool.submit(read_chapter, paths[j["id"]], j["ref"], v.home / "cache", options)
+                for j in group
+                if j["id"] in paths
+            }
+            for job in group:
+                yield job, pending.get(job["id"])
+
+
 def verify_all(v, repair=True):
+    from .archive import object_path, seal_object
+
     report = {"at": now(), "checked": 0, "corrupt": 0, "repaired": 0, "errors": []}
-    for a in v.sql("SELECT * FROM asset ORDER BY hash"):
+    for a in v.sql("SELECT * FROM asset WHERE technical IS NOT 'retired' ORDER BY hash"):
         path = v.file(a["path"])
-        good = path.is_file() and path.stat().st_size == a["bytes"] and digest(path) == a["hash"]
+        good = (
+            a["path"] == object_path(a["hash"], a["format"])
+            and path.is_file()
+            and path.stat().st_size == a["bytes"]
+            and digest(path) == a["hash"]
+        )
         report["checked"] += 1
         restored = None
         if not good:
@@ -610,6 +836,8 @@ def verify_all(v, repair=True):
                 )
             v.event("asset.repaired" if restored else "asset.damaged", a["id"], sha256=a["hash"])
         state = "passed" if (good or restored) else "failed"
+        if state == "passed":
+            seal_object(v, a["hash"], a["format"])
         v.sql("UPDATE asset SET technical=?, checked=? WHERE hash=?", (state, now(), a["hash"]))
         v.add(
             "integrity_scan",

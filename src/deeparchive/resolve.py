@@ -37,6 +37,8 @@ def edition_mismatch(t, r):
         return "课程类别或模块编号不符"
     group = parse(r.get("detail")).get("group") or ""
     experimental = "课程标准实验" in norm(t["title"])
+    if "课程标准实验" in norm(r["title"]) and not experimental:
+        return "实验本与所查课程体系未对齐"
     if "旧版" in group and not experimental and "旧版" not in norm(t["title"]):
         return "出版社列为旧版，未见目标采用该旧版的独立依据"
     if "新版" in group and experimental:
@@ -211,7 +213,14 @@ def product_pages(v):
     for c in v.all("""SELECT c.* FROM candidate c JOIN source s ON c.source_id=s.id
        WHERE s.level='publisher' AND c.role='entry' AND c.kind IN ('student','teacher')"""):
         p = policy_for(v, c["source_id"])
-        isbn = parse(c["detail"]).get("isbn")
+        detail = parse(c["detail"])
+        isbn = detail.get("isbn")
+        if p.get("adapter") == "pep":
+            name = detail.get("book_title") or c["title"]
+            if not re.search("教科书|教材|教师教学用书|年级|必修", name) or re.search(
+                "丛书|钢笔字|习字|练习|配合|教辅|音频|音像|学法|考点|指导丛书", name
+            ):
+                continue
         if not isbn_valid(isbn):
             continue
         tid = listed_publication(
@@ -239,7 +248,7 @@ class Resolver:
         for r in v.all("""SELECT c.*,s.level,s.agency,a.hash,ac.original,ac.part,ac.total,ac.version,
                        json_extract(a.evidence,'$.isbn') observed
                       FROM candidate c JOIN source s ON s.id=c.source_id LEFT JOIN acquisition ac ON ac.candidate_id=c.id
-                      LEFT JOIN asset a ON ac.hash=a.hash WHERE c.role NOT IN ('catalog','excluded')
+                      LEFT JOIN asset a ON ac.hash=a.hash WHERE c.role NOT IN ('catalog','excluded','reader','price_catalog')
                       AND c.kind NOT IN ('portal','notice','catalog','exam')"""):
             self._add(r)
         for s in v.sql(

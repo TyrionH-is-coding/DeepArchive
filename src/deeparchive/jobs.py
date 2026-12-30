@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from .archive import InvalidAsset, RestrictedAsset, store
 from .fetch import Response, Traffic, allowed, make_client, transfer
 from .sources import policy_for, save_page
-from .storage import MIB, Pause, atomic, compact_evidence, dump, now, parse, uid
+from .storage import MIB, Pause, atomic, compact_evidence, dump, key, now, parse, uid
 
 log = logging.getLogger("archive")
 NETWORK = ("page", "download", "media", "portal", "publisher")
@@ -17,19 +17,21 @@ SUCCESS = ("saved", "reused", "done")
 ACTIVE = ("queued", "running", "paused")
 
 
-def start_run(v, term, params):
+def start_run(v, term, params, *, scoped=False):
     v.sql("UPDATE run SET state='interrupted',ended=?,exit_code=2 WHERE state='running'", (now(),))
-    v.sql(
-        "UPDATE job SET state='queued',lease=NULL,updated=? WHERE state IN ('running','paused')",
-        (now(),),
-    )
-    v.sql(
-        """UPDATE job SET state='queued',updated=? WHERE term=? AND next_check<=? AND
-       state IN ('done','failed','restricted','gone','blocked','quarantine')""",
-        (now(), term, now()),
-    )
+    if not scoped:
+        v.sql(
+            "UPDATE job SET state='queued',lease=NULL,updated=? WHERE state IN ('running','paused')",
+            (now(),),
+        )
+        v.sql(
+            """UPDATE job SET state='queued',updated=? WHERE term=? AND next_check<=? AND
+           state IN ('done','failed','restricted','gone','blocked','quarantine')""",
+            (now(), term, now()),
+        )
     v.run_id = v.add("run", id=uid(), term=term, started=now(), state="running", params=dump(params))
-    v.setmeta("term", term)
+    if not scoped or not v.meta("term"):
+        v.setmeta("term", term)
     v.db.commit()
     return v.run_id
 
@@ -112,7 +114,7 @@ def record(v, j, status, *, error=None, evidence=None, days=None, seconds=None, 
         )
         v.sql(
             """UPDATE candidate SET next_check=?,checked=?,error=?,state=CASE
-            WHEN EXISTS(SELECT 1 FROM acquisition ac JOIN asset a ON ac.hash=a.hash WHERE ac.candidate_id=candidate.id AND a.technical='passed') THEN 'local'
+            WHEN EXISTS(SELECT 1 FROM acquisition ac JOIN asset a ON ac.hash=a.hash WHERE ac.candidate_id=candidate.id AND ac.role!='excluded' AND a.technical='passed') THEN 'local'
             ELSE ? END WHERE id=?""",
             (next_due, now(), error, state, j["ref"]),
         )
@@ -163,7 +165,8 @@ def stored_snapshot(v, sid, url, *, share_file=False):
                 prior.update(path=v.file(prior["path"]), reuse_until=seen["next_check"])
                 return prior
     last = v.one(
-        "SELECT hash,path,etag,modified FROM snapshot WHERE source_id=? AND url=? ORDER BY accessed DESC LIMIT 1",
+        """SELECT hash,path,etag,modified FROM snapshot WHERE source_id=? AND url=?
+        AND path NOT LIKE 'snapshots/%.jsonl' ORDER BY accessed DESC LIMIT 1""",
         (sid, url),
     )
     if last and last["path"]:
@@ -221,6 +224,10 @@ def reuse_failed(v, term):
 def settle(v, j, r, policy):
     payload = parse(j["payload"])
     meta = dict(attempts=r.attempts, http=r.status_code, transferred=r.transferred, sha256=r.sha)
+    if r.status == "restricted":
+        meta["restriction_scope"] = (
+            "host" if r.host_limited else "source" if policy.get("stop_on_restriction") else "url"
+        )
     status = r.status
     reason = r.error or None
     days = policy.get("days", 7)
@@ -231,7 +238,7 @@ def settle(v, j, r, policy):
                     v, policy, payload["url"], r, j["term"], j["id"], payload.get("depth", 0)
                 )
                 meta.update(snapshot=snap, title=info["title"], links=len(info["links"]))
-                if policy["adapter"] == "jn" or policy.get("html_table"):
+                if policy["adapter"] == "jn" or policy.get("html_table") or info.get("price_html"):
                     v.enqueue(
                         "catalog", j["term"], snap, {"html": True}, source=policy["id"], priority=3
                     )
@@ -306,6 +313,85 @@ class Batches:
             self.callback()
 
 
+def delivery_hold(v, sid, url):
+    """同一来源暂停与全站要求验证分开。单册被拒时，其他目录也不能重试该地址。"""
+    host = urlsplit(url).hostname
+    if not host:
+        return {}
+    at = now()
+    for selector in (
+        "restricted_url:" + key(url),
+        "restricted_source:" + sid + ":" + host,
+        "restricted_host:" + host,
+    ):
+        gate = parse(v.meta(selector)) or {}
+        if gate.get("until", "") <= at:
+            continue
+        # 兼容旧版仅记录「HTTP 403」的主机暂停。除非另一独立目录随后已有同域
+        # 的可回读公开交付，否则按原暂停处理。原来源和被拒地址始终保持原决议。
+        if (
+            "scope" not in gate
+            and selector == "restricted_host:" + host
+            and gate.get("evidence") == "HTTP 403"
+        ):
+            origin = v.one(
+                "SELECT source_id,payload,updated,state,checkpoint FROM job WHERE id=?",
+                (gate.get("job"),),
+            )
+            if (
+                origin
+                and origin["state"] == "restricted"
+                and origin["source_id"] != sid
+                and parse(origin["payload"]).get("url") != url
+                and (parse(origin["checkpoint"]) or {}).get("http") == 403
+            ):
+                after = v.one(
+                    """SELECT s.path,a.bytes,s.url FROM snapshot s JOIN acquisition x ON x.snapshot_id=s.id
+                         JOIN asset a ON a.hash=s.hash AND a.path=s.path AND x.hash=a.hash
+                         WHERE s.source_id=? AND s.accessed>? AND s.url=s.final_url AND s.url LIKE ?
+                           AND x.original=1 AND a.technical='passed' ORDER BY s.accessed DESC LIMIT 1""",
+                    (sid, origin["updated"], "https://" + host + "/%"),
+                )
+                if (
+                    after
+                    and urlsplit(after["url"]).hostname == host
+                    and v.file(after["path"]).is_file()
+                    and v.file(after["path"]).stat().st_size == after["bytes"]
+                ):
+                    continue
+        return gate
+    return {}
+
+
+def remember_hold(v, sid, url, r, reference, *, stop_source):
+    host = urlsplit(url).hostname
+    if not host or not r.attempts or r.error in ("主机或路径不在来源白名单", "跳转层数超限"):
+        return
+    host_wide = r.host_limited or r.status_code in (401, 407, 451)
+    if not host_wide and not stop_source and r.status_code != 403:
+        return
+    scopes = {"url": "restricted_url:" + key(url)}
+    if host_wide:
+        scopes["host"] = "restricted_host:" + host
+    elif stop_source:
+        scopes["source"] = "restricted_source:" + sid + ":" + host
+    until = max(now(days=30), now(seconds=r.retry)) if r.retry else now(days=30)
+    for scope, name in scopes.items():
+        if (parse(v.meta(name)) or {}).get("until", "") < until:
+            v.setmeta(
+                name,
+                dump(
+                    dict(
+                        until=until,
+                        job=reference,
+                        scope=scope,
+                        evidence=r.error or "站点要求验证",
+                        source=sid,
+                    )
+                ),
+            )
+
+
 def drain(
     v,
     term,
@@ -340,6 +426,20 @@ def drain(
         except Exception as e:
             r = Response("failed", parse(job["payload"])["url"], error=type(e).__name__)
         state = settle(v, job, r, p)
+        if (
+            state == "restricted"
+            and (p.get("stop_on_restriction") or r.host_limited)
+            and r.attempts
+            and r.error not in ("主机或路径不在来源白名单", "跳转层数超限")
+        ):
+            remember_hold(
+                v,
+                job["source_id"],
+                parse(job["payload"])["url"],
+                r,
+                job["id"],
+                stop_source=bool(p.get("stop_on_restriction")),
+            )
         # 大件放不下时先挂起它，仍可容纳的小件继续。全盘下限由 v.room() 判断。
         if state == "paused" and not stopped and r.error != "磁盘预留不足":
             stopped = r.error or "传输已暂停"
@@ -411,6 +511,28 @@ def drain(
                         host = urlsplit(url).hostname
                         if host in busy:
                             continue
+                        gate = (
+                            delivery_hold(v, job["source_id"], url)
+                            if job["kind"] in ("download", "media")
+                            else {}
+                        )
+                        if gate:
+                            record(
+                                v,
+                                job,
+                                "restricted",
+                                error={
+                                    "url": "此地址已受限，未重新请求",
+                                    "source": "此来源的附件已暂停，未请求本件",
+                                }.get(gate.get("scope"), "同一主机已触发访问限制，未请求本附件"),
+                                evidence={
+                                    "attempts": 0,
+                                    "reference": gate["job"],
+                                    "restriction": gate["evidence"],
+                                },
+                            )
+                            results["restricted"] += 1
+                            continue
                         if traffic.times.get(host, 0) > time.monotonic() + 30:
                             record(
                                 v,
@@ -431,12 +553,47 @@ def drain(
                             continue
                         v.room()
                         p = policy_for(v, job["source_id"])
+                        if p.get("adapter") in ("school_library", "community") and job["kind"] in (
+                            "download",
+                            "media",
+                        ):
+                            # 限定用途的动态按钮绝不能降级成普通 GET，也不把目录地址当附件。
+                            record(
+                                v,
+                                job,
+                                "blocked",
+                                error=(
+                                    "需以学校教学用途明确启动浏览器下载阶段"
+                                    if p["adapter"] == "school_library"
+                                    else "请在社区采集阶段核对固定提交和分片"
+                                ),
+                                days=0,
+                                evidence={"attempts": 0},
+                            )
+                            results["blocked"] += 1
+                            continue
+                        target = url
+                        if urlsplit(url).fragment.startswith("price-attachment-"):
+                            from .price_survey import button_location, button_policy
+
+                            target = button_location(v, job, p, url)
+                            if not target:
+                                record(
+                                    v,
+                                    job,
+                                    "blocked",
+                                    error="原公告附件按钮不唯一或快照损坏，需复查",
+                                    evidence={"attempts": 0},
+                                )
+                                results["blocked"] += 1
+                                continue
+                            p = button_policy(p, url)
                         claim(v, job)
                         part = v.file(f"staging/{job['id']}.part")
                         future = pool.submit(
                             transfer,
                             client,
-                            url,
+                            target,
                             p,
                             part,
                             traffic,
@@ -482,10 +639,21 @@ def drain(
     return dict(results)
 
 
-def close_run(v, term, stats, *, reason=None, offline=False):
-    remaining = v.scalar(
+def close_run(v, term, stats, *, reason=None, offline=False, selected=None):
+    """定向任务按选中的册子结账。另记同学期积压，避免把别批的工作算成失败。"""
+    backlog = v.scalar(
         "SELECT count(*) FROM job WHERE term=? AND state IN ('queued','running','paused')", (term,)
     )
+    remaining = backlog
+    if selected is not None:
+        remaining = v.scalar(
+            """WITH chosen AS (SELECT value FROM json_each(?))
+               SELECT count(*) FROM job WHERE term=? AND state IN ('queued','running','paused')
+               AND (run_id=? OR (kind='download' AND ref IN chosen)
+                    OR (kind='analyze' AND json_extract(payload,'$.candidate') IN chosen))""",
+            (dump(sorted(selected)), term, v.run_id),
+        )
+        stats = {**stats, "term_backlog": backlog}
     failures = v.scalar(
         "SELECT count(*) FROM job WHERE run_id=? AND state IN ('failed','quarantine','gone','restricted','blocked')",
         (v.run_id,),

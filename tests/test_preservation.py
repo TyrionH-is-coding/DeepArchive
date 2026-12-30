@@ -1,4 +1,5 @@
 import json
+import stat
 import sys
 import zipfile
 from pathlib import Path
@@ -431,6 +432,8 @@ def test_A22_corrupt_original_offline_backup_and_index_limits(v, tmp_path):
     full = backup.backup(v, dest, True)
     asset = v.one("SELECT * FROM asset LIMIT 1")
     f = v.file(asset["path"])
+    assert not f.stat().st_mode & stat.S_IWRITE
+    f.chmod(stat.S_IREAD | stat.S_IWRITE)
     f.write_bytes(b"damaged")
     with pytest.raises(ConfigurationError):
         shelf.pdf_path(v, asset["id"])
@@ -445,6 +448,8 @@ def test_A22_corrupt_original_offline_backup_and_index_limits(v, tmp_path):
     (dest / asset["path"]).write_bytes(b"bad-copy")
     with pytest.raises(ConfigurationError):
         backup.verify_backup(dest)
+    assert not f.stat().st_mode & stat.S_IWRITE
+    f.chmod(stat.S_IREAD | stat.S_IWRITE)
     f.write_bytes(b"also-damaged")
     assert verify.verify_all(v)["errors"] == [asset["id"]]
     with pytest.raises(ConfigurationError):

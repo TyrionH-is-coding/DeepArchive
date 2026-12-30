@@ -123,6 +123,10 @@ def header_field(label):
 
 def html_rows(path, *, preserve_lines=False):
     soup = soup_of(path.read_bytes())
+    yield from html_table_rows(soup, preserve_lines=preserve_lines)
+
+
+def html_table_rows(soup, *, preserve_lines=False):
     for t, table in enumerate(soup.find_all("table"), 1):
         spans = {}
         for n, tr in enumerate(table.select("tr"), 1):

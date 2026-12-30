@@ -228,7 +228,7 @@ def _asset(v):
     objects = {}
     for a in v.all("""SELECT id,hash,format,path,pages,bytes,technical,blocking,acquired,checked,
                        json_extract(evidence,'$.type') style,json_extract(evidence,'$.completeness') integrity
-                       FROM asset"""):
+                       FROM asset WHERE technical IS NOT 'retired'"""):
         if a["technical"] == "passed":
             try:
                 if v.file(a["path"]).stat().st_size != a["bytes"]:
@@ -236,12 +236,34 @@ def _asset(v):
             except (OSError, ConfigurationError):
                 a["technical"] = "failed"
         objects[a["hash"]] = a
+    # 同一哈希可能从不止一个入口取得。导出原件时始终携带已有用途说明。
+    for rec in v.sql("""SELECT DISTINCT ac.hash,json_extract(c.detail,'$.use_scope') use_scope,
+            json_extract(c.detail,'$.rights') rights FROM acquisition ac JOIN candidate c ON c.id=ac.candidate_id
+            WHERE json_extract(c.detail,'$.use_scope') IS NOT NULL ORDER BY ac.hash,c.id"""):
+        obj = objects.get(rec["hash"])
+        if obj:
+            for k in ("use_scope", "rights"):
+                if rec[k]:
+                    obj[k] = " | ".join(dict.fromkeys([*obj.get(k, "").split(" | "), rec[k]])).lstrip(
+                        " |"
+                    )
     return objects
 
 
 class Library:
     def __init__(self, v, *, objects=None):
         self.v = v
+        # 界面和只读检查可能与入库并行。目录、证据、原件和配对应来自同一 SQLite 快照。
+        owns = v.readonly and not v.db.in_transaction
+        if owns:
+            v.sql("BEGIN")
+        try:
+            self._snapshot(v, objects)
+        finally:
+            if owns:
+                v.db.rollback()
+
+    def _snapshot(self, v, objects):
         self.at = now()
         self.seq = v.scalar("SELECT coalesce(max(seq),0) FROM change_event")
         self.items = {}
@@ -272,8 +294,11 @@ class Library:
               FROM target_evidence te JOIN catalog_row r ON te.row_id=r.id JOIN catalog c ON r.catalog_id=c.id JOIN snapshot s ON s.id=c.snapshot_id ORDER BY te.row_id"""):
             self.items[x.pop("target_id")]["evidence"].append(x)
         linked = set()
-        for f in v.all("""SELECT l.*,c.source_id,c.title name,c.page,c.url,c.state,c.error,c.next_check,c.access permission
-                FROM asset_link l JOIN candidate c ON c.id=l.candidate_id WHERE c.role!='excluded' ORDER BY l.id"""):
+        for f in v.all("""SELECT l.*,c.source_id,c.title name,c.page,c.url,c.state,c.error,c.next_check,c.access permission,
+                ac.parent,ac.member FROM asset_link l JOIN candidate c ON c.id=l.candidate_id
+                LEFT JOIN acquisition ac ON ac.candidate_id=l.candidate_id AND ac.hash=l.hash
+                WHERE c.role!='excluded' AND NOT EXISTS
+                (SELECT 1 FROM asset a WHERE a.hash=l.hash AND a.technical='retired') ORDER BY l.id"""):
             tid = f.pop("target_id")
             if tid in self.aliases:
                 continue
@@ -298,7 +323,8 @@ class Library:
             self.items[tid]["files"].append({**f, **info, "link_id": f["id"]})
             self.by_cid[f["candidate_id"]].add(tid)
         for ac in v.all("""SELECT ac.*,c.title name,c.source_id,c.kind,c.state,c.page,c.url,c.error,c.next_check,c.term,c.access permission
-               FROM acquisition ac JOIN candidate c ON c.id=ac.candidate_id WHERE c.role!='excluded' AND ac.role!='excluded' ORDER BY ac.acquired"""):
+               FROM acquisition ac JOIN candidate c ON c.id=ac.candidate_id WHERE c.role!='excluded' AND ac.role!='excluded'
+               AND NOT EXISTS (SELECT 1 FROM asset a WHERE a.hash=ac.hash AND a.technical='retired') ORDER BY ac.acquired"""):
             sha = ac["hash"]
             self.active.add(sha)
             if (ac["candidate_id"], sha) in linked:
@@ -333,6 +359,10 @@ class Library:
             )
             self.by_cid[ac["candidate_id"]].add(tid)
         for it in self.items.values():
+            for k in ("use_scope", "rights"):
+                notices = dict.fromkeys(f[k] for f in it["files"] if f.get(k))
+                if notices:
+                    it[k] = " | ".join(notices)
             progress(it)
         for rel in v.all("SELECT * FROM relation ORDER BY id"):
             if rel["kind"] == "alias":
@@ -586,8 +616,21 @@ def status(v, lib=None, term=None):
     uploads = v.all("SELECT outcome,requested,bytes FROM run_file WHERE run_id=?", (run.get("id"),))
     backup = v.one("SELECT at,kind,count,verified,independent FROM backup_set ORDER BY at DESC LIMIT 1")
     units = list(publisher_ledger(v))
+    main = {}
+    if v.meta("priority.enabled") == "1":
+        build = v.one(
+            "SELECT * FROM priority_build WHERE id=? AND term=?", (v.meta("priority.build"), term)
+        )
+        if build:
+            main = dict(build=build["id"], built=build["built"], **parse(build["stats"]))
+            main["available"] = v.scalar("SELECT count(*) FROM priority_books")
+            main["pages"] = v.scalar(
+                "SELECT coalesce(sum(a.pages),0) FROM priority_books p JOIN asset a ON p.hash=a.hash"
+            )
+            main["removed"] = v.scalar("SELECT count(*) FROM priority_retired WHERE state='removed'")
     return dict(
         schema_version=1,
+        priority=main,
         as_of=lib.at,
         term=term,
         library=lib.totals(),

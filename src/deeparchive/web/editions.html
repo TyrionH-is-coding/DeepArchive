@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>人教版逐册对照 · DeepArchive</title>
+<style>
+:root{--paper:#f5f4ee;--ink:#1c3434;--dim:#526869;--line:#d8ddd6;--teal:#00665d;--tint:#e6f2ea;--tan:#8c491f;--mono:'Cascadia Mono',Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.65 'Microsoft YaHei UI','PingFang SC',sans-serif}
+main,header>div{max-width:1150px;margin:auto;padding-inline:32px}
+header{background:#133e3b;color:white;border-bottom:5px solid #d2a456}
+header>div{padding-block:25px 30px}.bar,.row,.title,.tools,.links,.stats{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.bar,.row,.title,.tools{justify-content:space-between}.logo{letter-spacing:1.2px;font:600 15px var(--mono);color:#ebd3a3}
+.logo:before{content:"";display:inline-block;vertical-align:middle;width:14px;height:18px;border-inline:3px solid;margin-right:11px;background:linear-gradient(90deg,transparent 5px,currentColor 5px,currentColor 8px,transparent 8px)}
+h1{font:600 clamp(27px,3vw,39px)/1.25 SimSun,serif;margin:22px 0 8px;letter-spacing:1px}h2{font-size:20px;margin:0 0 12px}h3{font-size:17px;margin:0 0 6px}
+p{margin:5px 0}header p,.bar{color:#c5dbd4;font-size:14px}.stats{gap:30px;margin-top:20px}.stats b{font:600 30px var(--mono);margin-right:6px}.stats span{font-size:14px}
+main{padding-block:18px 54px}a{color:var(--teal);text-decoration-thickness:1px;text-underline-offset:3px}
+header a{color:white}.links,.sub,.note,summary,footer{font-size:13px}.sub,.note,footer{color:var(--dim)}
+.links{gap:6px 16px}.note{padding:5px 0 9px}.tools{gap:10px;background:var(--paper);padding:12px 0 13px;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:1}
+nav{display:flex;gap:7px;flex-wrap:wrap}button,input{color:inherit;background:white;font:inherit;font-size:14px;border:1px solid #cbd4ce;border-radius:8px;padding:7px 13px}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+input{width:236px;max-width:100%}a:hover,button:hover{filter:brightness(.92)}:focus-visible{outline:3px solid #c8862f;outline-offset:3px}
+section{margin:20px 0 28px}h2 small{font:14px var(--mono);color:var(--dim);margin-left:12px}
+article{padding:17px 21px;background:#fffefa;border:1px solid var(--line);border-radius:11px;margin-bottom:9px;break-inside:avoid}
+.name{max-width:100%}.row{gap:12px}.open{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+.pdf{border-radius:8px;display:flex;align-items:center;gap:9px;font-size:13px;text-decoration:none;padding:11px 14px;background:var(--teal);color:white;font-weight:600}
+.pdf span{font:13px var(--mono);color:#d1ebe4}.old{background:#e9eee9;color:#354947}.old span{color:#435b59}
+details{margin-top:10px}summary{cursor:pointer;color:var(--teal);width:fit-content}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:12px;margin-top:9px}
+.copy{background:#f5f6f1;padding:16px;border-radius:8px;min-width:0;font-size:14px}.copy p{margin-top:8px}.copy strong{color:#174742}.flag{color:var(--tan)}
+code{font:12px/1.6 var(--mono);overflow-wrap:anywhere}.scope{color:var(--dim);font-size:12px}footer{border-top:1px solid var(--line);padding-top:15px}
+#result{margin:13px 0;font-size:13px;color:var(--dim)}[hidden]{display:none!important}
+@media(max-width:700px){main,header>div{padding-inline:16px}.stats{gap:8px 18px;display:grid;grid-template-columns:1fr 1fr}.stats b{font-size:24px}
+article{padding:15px}.tools{position:static}input{width:100%}.pdf{padding:10px;font-size:13px}.open{width:100%}.links{gap:7px 12px}.bar{gap:6px}.grid{display:block}.copy+.copy{margin-top:8px}}
+@media print{header{background:white;color:var(--ink)}.tools{display:none}header a,.bar,.logo,header p{color:inherit}article{border-color:#999}}
+</style>
+</head>
+<body>
+<header><div>
+<div class="bar"><span class="logo">DeepArchive</span><span>{% if priority %}<a href="../shelf/index.html">新版主科书架 ↗</a>　　{% endif %}本机馆藏　/　{{ date }}　　<a href="pep-originals.csv" download>导出对照表 ↓</a></span></div>
+<h1>人教版逐册对照</h1><p>从人教社的阅读入口找到对应的本地 PDF，按书内证据比较版本。</p>
+<div class="stats"><span><b>{{stats.books}}</b>册教材</span>{% if priority %}<span><b>{{stats.P0}}</b>册现行整册</span><span><b>{{stats.P1}}</b>册待核</span><span><b>{{stats.P2}}</b>册仅旧版</span>{% else %}<span><b>{{stats.copies}}</b>份不同 PDF</span><span><b>{{stats.pairs}}</b>册有多个文件</span>{% endif %}<span><b>{{stats.priced}}</b>册有核价记录</span></div>
+</div></header>
+<main>
+<p class="note">{% if priority %}现行整册按当期书系和书内信息核定，印次以核读记录为准。待核和仅旧版的文件仅供对照。{% else %}按钮中的年份指书内课标。{% endif %}人教社入口需联网，个别书须从<a href="https://jc.pep.com.cn/" rel="noreferrer" target="_blank">官方目录</a>点入。</p>
+<div class="tools"><nav aria-label="按学段和学科筛选"><button data-group="" aria-pressed="true">全部</button>
+{% for group in groups %}<button data-group="{{ group }}" aria-pressed="false">{{ group }}</button>{% endfor %}
+{% if priority %}<button data-group="P0" aria-pressed="false">现行整册</button><button data-group="check" aria-pressed="false">还缺新版</button>{% endif %}<button data-group="multi" aria-pressed="false">多份文件</button></nav>
+<input type="search" id="query" aria-label="查找教材" placeholder="书名、课标年、ISBN 或编号"></div>
+<div id="result" role="status" aria-live="polite">共 {{stats.books}} 册</div>
+{% for group,books in groups.items() %}<section data-group="{{group}}">
+<h2>{{group}}<small>{{books|length}} 册</small></h2>
+{% for b in books %}<article data-id="{{ b.id }}" data-count="{{b.files|length}}" data-tier="{{b.tier}}">
+<div class="row"><div class="name"><h3>{{b.label}}</h3>{% if b.tier=='P1' %}<p class="flag">正文有较早表述或尚待核对，未进正式书架</p>{% elif b.tier=='P2' %}<p class="flag">只有旧版，尚未取得新版 PDF</p>{% endif %}
+<div class="links"><a href="{{b.reader}}" target="_blank" rel="noreferrer">人教社阅读 ↗</a>
+{% if b.platform %}<a href="{{b.platform}}" target="_blank" rel="noreferrer">国家平台阅读 ↗</a>{% endif %}
+{% if b.online %}<span class="sub">阅读器 {{b.online}} 页</span>{% endif %}
+{% if b.price and prices %}<a href="../{{prices}}#page={{b.price}}" target="_blank" rel="noreferrer">江西核价表 · 第 {{b.price}} 页第 {{b.price_row}} 项</a>{% elif b.price %}<span class="sub">核价表第 {{b.price}} 页</span>{% else %}<span class="sub">核价表未匹配</span>{% endif %}</div>
+</div><div class="open">
+{% for f in b.files %}<a class="pdf{% if not loop.first or f.info.standard_year=='2011' or f.tier in ('P1','P2') %} old{% endif %}" href="../{{f.path}}" target="_blank" rel="noreferrer" aria-label="打开{{ b.label }} {{f.info.standard_year|default('年份待核')}}课标 PDF，{{ f.pages }}页">{% if f.tier %}{{ {'P0':'现行整册','P1':'对照本','P2':'旧版'}[f.tier] }}{% else %}{{f.info.standard_year ~ ' 课标' if f.info.standard_year else '课标待核'}}{% endif %}<span>{{f.pages}} 页</span>PDF ↗</a>{% endfor %}
+</div></div>
+{% if b.tier=="P2" and b.assessment %}<p class="note">{{ b.assessment }}</p>{% endif %}
+<details><summary>核读记录与来源　·　{{ b.id }}</summary><div class="grid">
+{% for f in b.files %}{% set i=f.info %}<div class="copy">
+<strong>{{ i.printed_title }}　{{ f.pages }} 页</strong>
+<p>{{ i.cover }}<br>{{ i.copyright }}</p><p>{{ i.standard }}</p>
+<p>{{ i.edition }}{% if i.printing %} · {{ i.printing }}{% endif %}</p><p>{{ i.region }}</p><p class="flag">{{ i.conflict }}</p>
+<p>{{ i.conclusion }} {% if not (b.tier=='P2' and b.assessment) %}{{ i.action }}{% endif %}</p>
+{% for ref in f.refs %}{% if ref.url %}<p><a href="{{ref.url}}" target="_blank" rel="noreferrer">{{ref.name}} ↗</a></p>{% endif %}{% endfor %}
+{% for l in f.links %}<p><a href="{{l.href}}" target="_blank" rel="noreferrer">{{l.label}} ↗</a><br><span class="scope">{{ l.scope }}</span></p>{% endfor %}
+<p class="sub">SHA-256　<code>{{f.sha}}</code></p>
+</div>{% endfor %}</div></details>
+</article>{% endfor %}</section>{% endfor %}
+<footer>仅供本机查阅。各文件按对应来源和书内声明使用，文轩优教原件限本人所在学校教学。请勿转发、商用或重新上传。核价表可核对书目，无法单独证明选用、印次或文件完整性。</footer>
+</main>
+<script>
+const buttons = [...document.querySelectorAll("nav button")], query = document.getElementById("query");
+const tidy = s => s.toLowerCase().replace(/[\s·-]/g, "");
+const sections = [...document.querySelectorAll("section")].map(el => ({el, items:[...el.querySelectorAll("article")].map(entry=>({entry, text:tidy(el.dataset.group + entry.textContent)}))}));
+function render(){
+ const g = buttons.find(b=>b.getAttribute("aria-pressed")==="true").dataset.group;
+ const q = tidy(query.value);
+ let n=0, f=0;
+ for(const {el,items} of sections){
+  let shown=0;
+  for (const {entry,text} of items){
+   const match=(!g || g===el.dataset.group || g===entry.dataset.tier || (g==="check" && entry.dataset.tier!=="P0") || (g==="multi" && +entry.dataset.count>1)) && text.includes(q);
+   entry.hidden=!match;
+   if(match){shown++; n++; f+=+entry.dataset.count}
+  }
+  el.hidden=!shown;
+  el.querySelector("small").textContent=shown+" 册";
+ }
+ document.getElementById("result").textContent=n ? "当前显示 "+n+" 册　·　"+f+" 份本地 PDF" : "没有符合条件的教材，请切换学科或清空搜索框。";
+}
+for(const btn of buttons) btn.addEventListener("click",()=>{for(const b of buttons)b.setAttribute("aria-pressed",String(btn===b));render()});
+query.addEventListener("input",render);render();
+</script>
+</body></html>

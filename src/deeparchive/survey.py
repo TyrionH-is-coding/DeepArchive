@@ -52,6 +52,19 @@ def survey_source(v, sid, entry, agency, region, term, level, adapter, **fields)
         p["search_url"] = "https://so.moe.gov.cn/s?siteCode=bm05000001&tab=all&qt={query}"
     if sid == "REG-GD":
         p["allow"].append("search.gd.gov.cn/search/all/168")
+    if adapter == "publisher":
+        from .storage import parse
+
+        alias = v.scalar(
+            "SELECT policy FROM source WHERE url=? AND adapter='grouped_books' AND id!=? ORDER BY id LIMIT 1",
+            (entry, sid),
+        )
+        if alias:
+            group = parse(alias)
+            if group.get("book_publisher") == agency:
+                p.update(
+                    adapter="grouped_books", book_publisher=agency, book_index=True, allow=group["allow"]
+                )
     register(v, p)
     return p
 

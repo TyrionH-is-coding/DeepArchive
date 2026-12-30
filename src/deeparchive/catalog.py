@@ -299,7 +299,8 @@ def metadata(raw):
         if re.search(r"六[·•.、]?三|六年制小学|三年制初中|63学制", text)
         else None,
     )
-    grade = match(r"(?:[一二三四五六七八九1-9]|十[一二]?)年级")
+    # 外语教材常把「三年级起点」置于实际册次之前，它不能充当本册年级。
+    grade = match(r"(?:[一二三四五六七八九1-9]|十[一二]?)年级(?!起点|起始|开始)")
     if not grade and (m := re.search(r"[(·]([一二三四五六七八九])(?:上|下|/一|/二)", text)):
         grade = m[1] + "年级"
     take("grade", grade)
@@ -366,6 +367,8 @@ def edition_id(v, data, kind):
         raw["credited_unit"] = norm(data["credited_unit"])
     if data.get("unresolved_credit"):
         raw["unresolved_credit"] = norm(data["unresolved_credit"])
+    if data.get("unresolved_card"):
+        raw["unresolved_card"] = data["unresolved_card"]
     normalized = {k: v.replace("•", "·") for k, v in raw.items()}
     fp = key(normalized)
     edition = v.scalar(
@@ -919,6 +922,12 @@ def listed_publication(v, c, fields, *, term, scope="publisher_listing", basis="
     previous = v.scalar("SELECT target_id FROM target_evidence WHERE row_id=?", (rid,))
     if previous:
         return previous
+    if not counted and (
+        (scope == "publisher_listing" and c.get("access") == "school_only" and not fields.get("isbn"))
+        or (scope == "community_listing" and not fields.get("isbn"))
+    ):
+        # “语文选修全一册”之类的同名下载可能分别交付十几本书，待核读后再判断是否同册。
+        fields = {**fields, "unresolved_card": c["id"]}
     tid = create_target(v, fields, c["kind"], scope)
     evidence(v, tid, rid, term, source["region"], source["level"], counted, basis or c["title"])
     v.sql(

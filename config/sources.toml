@@ -94,6 +94,8 @@ validation = "runtime"
 
 [[source]]
 id = "QD-01"
+selection_system = "六三"
+system_basis = "秋季免费教科书目录第 9、10 页小学至六年级，初中从七年级开始"
 agency = "青岛西海岸新区教育和体育局"
 level = "city"
 region = "青岛"
@@ -150,6 +152,7 @@ adapter = "viewer"
 title = "国家中小学智慧教育平台"
 access = "viewer_only"
 allow = ["basic.smartedu.cn/tchMaterial"]
+browser = "smartedu"
 days = 7
 validation = "runtime"
 
@@ -307,8 +310,11 @@ level = "price"
 region = "重庆"
 term = "2026-autumn"
 url = "https://fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202607/t20260730_15874337.html"
-extra = ["https://www.fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202608/t20260810_15914211.html"]
-adapter = "notice"
+extra = []
+adapter = "tariff"
+price_table = true
+html_table = true
+provisional = true
 title = "重庆秋季中小学教材核价通知"
 access = "direct_file"
 allow = ["fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/","www.fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/"]
@@ -589,7 +595,8 @@ extra = []
 adapter = "viewer"
 title = "人教教材在线阅读"
 access = "viewer_only"
-allow = ["jc.pep.com.cn/"]
+allow = ["jc.pep.com.cn/", "book.pep.com.cn/"]
+browser = "pep"
 days = 7
 validation = "runtime"
 pages = 24
@@ -692,10 +699,12 @@ region = "全国"
 term = "unknown"
 url = "https://www.sxpmg.com/rms/6353.jhtml"
 extra = []
-adapter = "index"
+adapter = "grouped_books"
+book_index = true
+book_publisher = "山西人民出版社"
 title = "山西教材电子版线索"
 access = "direct_file"
-allow = ["www.sxpmg.com/rms/"]
+allow = ["www.sxpmg.com/rms/6353.jhtml", "www.sxpmg.com/u/cms/sxpmg1/202002/"]
 days = 7
 validation = "runtime"
 pages = 5
@@ -1078,6 +1087,9 @@ proof = "https://m.thepaper.cn/newsDetail_forward_6003976"
 
 [[source]]
 id = "SH-BS"
+regional_recommendation = true
+selection_system = "五四"
+system_basis = "宝山附件小学一至五年级，初中六至九年级，书名明示五四学制"
 selection = true
 scope_verified = true
 agency = "上海市宝山区教育局"
@@ -1323,9 +1335,10 @@ agency = "重庆市发展和改革委员会"
 level = "province"
 region = "重庆"
 term = "2026-autumn"
-url = "https://www.fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202608/t20260810_15914211.html"
+url = "https://fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202608/t20260810_15914211.html"
 extra = []
-adapter = "adoption"
+adapter = "tariff"
+html_table = true
 title = "重庆市2026年秋季第二批中小学教材零售价格"
 access = "direct_file"
 allow = ["www.fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202608/","fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202608/"]
@@ -1342,9 +1355,10 @@ agency = "重庆市发展和改革委员会"
 level = "province"
 region = "重庆"
 term = "2026-autumn"
-url = "https://www.fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202608/t20260824_15970711.html"
+url = "https://fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202608/t20260824_15970711.html"
 extra = []
-adapter = "adoption"
+adapter = "tariff"
+html_table = true
 title = "重庆市2026年秋季第三批中小学教材零售价格"
 access = "direct_file"
 allow = ["www.fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202608/","fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202608/"]
@@ -1449,6 +1463,9 @@ check_title = "山东省2026年秋季中小学教材价格明细表"
 
 [[source]]
 id = "QD-JN"
+selection_style = "school_high"
+selection_title = "胶南第一高级中学2026年秋季教科书、教辅材料选用和使用目录"
+selection_region = "山东青岛胶南第一高级中学"
 agency = "青岛西海岸新区胶南第一高级中学"
 level = "school"
 region = "青岛西海岸"
@@ -1619,6 +1636,7 @@ auxiliary_register = true
 
 [[source]]
 id = "HN-LL"
+price_region = "湖南"
 agency = "永州市零陵区政府办"
 level = "city"
 region = "湖南零陵"
@@ -1692,3 +1710,1397 @@ pages = 24
 depth = 0
 unassigned_term = true
 check_title = "天津中小学电子版教材"
+
+[[source]]
+id = "JX-DN-PRICE"
+printed_grid = true
+agency = "江西省发展改革委、江西省新闻出版局（定南县政府转载）"
+level = "province"
+region = "江西"
+term = "2026-autumn"
+url = "https://www.dingnan.gov.cn/dnxxxgk/jgysf/202610/85fd971498e54209bca152a3499d3125/files/c96e7585ac8246e3b857b62ed16a6c3d.pdf"
+extra = []
+adapter = "tariff"
+title = "江西省2026年秋季中小学教材零售价格表"
+access = "direct_file"
+allow = ["www.dingnan.gov.cn/dnxxxgk/jgysf/202610/85fd971498e54209bca152a3499d3125/files/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+price_table = true
+provisional = true
+file_role = "price_catalog"
+
+[[source]]
+id = "YX-ADOPT"
+subject_proof = true
+agency = "玉溪市教育体育局"
+level = "city"
+region = "玉溪"
+term = "2026-autumn"
+url = "https://www.yuxi.gov.cn/yxszfxxgk/tzgg1801/20260519/1663200.html"
+extra = []
+adapter = "notice"
+title = "玉溪市2026年秋季普通高中教辅材料选用公告"
+access = "metadata_only"
+allow = ["www.yuxi.gov.cn/yxszfxxgk/tzgg1801/20260519/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+
+[[source]]
+id = "JNN-GEO"
+agency = "集宁师范学院地理科学与规划学院"
+level = "school"
+region = "内蒙古"
+term = "unknown"
+url = "https://www.jnnu.edu.cn/dlxy/info/1143/3062.htm"
+extra = ["https://www.jnnu.edu.cn/dlxy/info/1143/3061.htm"]
+adapter = "school_files"
+title = "各出版社高中和初中地理教材"
+access = "direct_file"
+allow = ["www.jnnu.edu.cn/dlxy/info/1143/","r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+named_list = true
+check_title = "地理教材"
+stop_on_restriction = true
+
+[[source]]
+id = "IMNU-GEO"
+agency = "内蒙古师范大学地理科学学院"
+level = "school"
+region = "内蒙古"
+term = "unknown"
+url = "https://geo.imnu.edu.cn/info/1070/1951.htm"
+extra = []
+adapter = "school_files"
+title = "2019秋人教版高中地理必修第一册"
+access = "direct_file"
+allow = ["geo.imnu.edu.cn/info/1070/","geo.imnu.edu.cn/system/_content/download.jsp"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+check_title = "地理"
+stop_on_restriction = true
+
+[[source]]
+id = "CCNU-PE"
+agency = "华中师范大学出版社"
+level = "publisher"
+region = "全国"
+term = "unknown"
+url = "https://press.ccnu.edu.cn/info/1013/3844.htm"
+extra = []
+adapter = "school_files"
+title = "华中师大社教材电子版下载"
+access = "direct_file"
+allow = ["press.ccnu.edu.cn/info/1013/","press.ccnu.edu.cn/system/_content/download.jsp"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+check_title = "华中师大社教材电子版下载"
+stop_on_restriction = true
+
+[[source]]
+id = "YULIN-PHY"
+agency = "榆林学院能源工程学院"
+level = "school"
+region = "陕西"
+term = "unknown"
+url = "https://nygcxy.yulinu.edu.cn/info/1110/2139.htm"
+extra = []
+adapter = "school_files"
+title = "人教版高中物理"
+access = "direct_file"
+allow = ["nygcxy.yulinu.edu.cn/info/1110/","nygcxy.yulinu.edu.cn/system/_content/download.jsp"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+check_title = "高中物理"
+stop_on_restriction = true
+
+[[source]]
+id = "HBEU-PHY"
+agency = "湖北工程学院物理与电子信息工程学院"
+level = "school"
+region = "湖北"
+term = "unknown"
+url = "https://wdxy.hbeu.edu.cn/info/1082/9583.htm"
+extra = []
+adapter = "school_files"
+title = "电子教材 人教版高中物理"
+access = "direct_file"
+allow = ["wdxy.hbeu.edu.cn/info/1082/","wdxy.hbeu.edu.cn/system/_content/download.jsp"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+check_title = "人教版高中物理"
+stop_on_restriction = true
+
+[[source]]
+id = "BNUP-SPRING"
+agency = "北京师范大学出版社"
+level = "publisher"
+region = "全国"
+term = "2020-spring"
+url = "https://www.100875.com.cn/show/downloadAnnouncement.html"
+extra = []
+adapter = "download_rows"
+book_index = true
+title = "北师大版中小学教材电子版免费下载公告"
+access = "direct_file"
+allow = ["www.100875.com.cn/show/downloadAnnouncement.html","cdn-bnu-pub.jsxfedu.com/basicedu/"]
+days = 30
+validation = "runtime"
+pages = 24
+depth = 0
+interval = 4
+stop_on_restriction = true
+scope_text = "2020年春季学期"
+book_selector = ".book-row-list a[href]:visible"
+
+[[source]]
+id = "SX-BOOKS"
+agency = "陕西旅游出版社"
+level = "publisher"
+region = "陕西"
+term = "unknown"
+url = "http://pdf.slbyy.com/"
+extra = []
+adapter = "download_rows"
+book_index = true
+title = "陕旅版教材电子书下载"
+access = "direct_file"
+allow = ["pdf.slbyy.com/"]
+days = 30
+validation = "runtime"
+pages = 24
+depth = 0
+interval = 3
+stop_on_restriction = true
+scope_text = "义务教育教科书"
+book_selector = ".pdf-list .grade:visible"
+popup_pdf = true
+
+[[source]]
+id = "LN-PRICE"
+agency = "辽宁省发展和改革委员会"
+level = "province"
+region = "辽宁"
+term = "2026-autumn"
+url = "https://fgw.ln.gov.cn/fgw/index/tzgg/2026080617224314487/index.shtml"
+extra = []
+adapter = "tariff"
+title = "辽宁省2026年秋季学期中小学教材、教辅材料价格（第一批）"
+access = "direct_file"
+allow = ["fgw.ln.gov.cn/fgw/index/tzgg/2026080617224314487/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+price_table = true
+file_role = "price_catalog"
+stop_on_restriction = true
+
+[[source]]
+id = "FS-PRICE"
+agency = "抚顺市发展和改革委员会转载辽宁省发改委"
+level = "city"
+region = "辽宁"
+term = "2026-autumn"
+url = "https://fsfgw.fushun.gov.cn/zwgk/002003/002003001/20260810/30655e19-7b3f-4b6f-8945-50fce3efd8c2.html"
+extra = []
+adapter = "tariff"
+title = "辽宁省2026年秋季学期教材零售价格和教辅材料零售指导价格（第一批）"
+access = "metadata_only"
+allow = ["fsfgw.fushun.gov.cn/zwgk/002003/002003001/20260810/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+price_table = true
+file_role = "price_catalog"
+stop_on_restriction = true
+access_note = "转载指向省发改委同一批附件，按省级原链去重"
+
+[[source]]
+id = "FJ-PRICE"
+agency = "福建省发展改革委、福建省新闻出版局"
+level = "province"
+region = "福建"
+term = "2026-autumn"
+url = "https://fgw.fujian.gov.cn/zfxxgkzl/zfxxgkml/fpjyylsbjy/202609/t20260901_7207327.htm"
+extra = []
+adapter = "tariff"
+title = "福建省2026年秋季中小学教材和教辅材料零售价格公示"
+access = "direct_file"
+printed_ofd = true
+rendered_prices = true
+allow = ["fgw.fujian.gov.cn/zfxxgkzl/zfxxgkml/fpjyylsbjy/202609/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+price_table = true
+file_role = "price_catalog"
+stop_on_restriction = true
+access_note = "仅核对公开 OFD 的正文表格或附件，公告与核价行分开登记"
+
+[[source]]
+id = "ESPH-PRICE"
+single_publisher = true
+agency = "教育科学出版社有限公司"
+level = "publisher"
+region = "全国"
+term = "2026-autumn"
+url = "https://www.esph.com.cn/zxzx/tzgg/70af3ff3abc44e55aa4694af3fadc4c3.htm"
+extra = []
+adapter = "tariff"
+title = "教育科学出版社2026年秋季中小学教材零售价格公示"
+access = "direct_file"
+allow = ["www.esph.com.cn/zxzx/tzgg/","www.esph.com.cn/docs/2026-08/","www.esph.com.cn/docs/2026-09/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+price_table = true
+file_role = "price_catalog"
+stop_on_restriction = true
+by_region = true
+check_title = "教育科学出版社2026年秋季中小学教材零售价格公示"
+
+[[source]]
+id = "CQ-PRICE-4"
+agency = "重庆市发展改革委、重庆市新闻出版局"
+level = "province"
+region = "重庆"
+term = "2026-autumn"
+url = "https://fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202609/t20260914_16077582.html"
+extra = []
+adapter = "tariff"
+title = "重庆市2026年秋季第四批中小学教材零售价格"
+access = "direct_file"
+allow = ["fzggw.cq.gov.cn/zwgk/zfxxgkml/jgxx/jgzc/202609/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+price_table = true
+file_role = "price_catalog"
+stop_on_restriction = true
+html_table = true
+
+[[source]]
+id = "FLTRP-PRICE"
+agency = "外语教学与研究出版社"
+level = "publisher"
+region = "宁夏"
+term = "2026-autumn"
+url = "https://www.fltrp.com/c/2026-08-24/542933.shtml"
+extra = []
+adapter = "tariff"
+title = "外研社2026年秋季宁夏回族自治区中小学教材零售价格备查表"
+access = "direct_file"
+allow = ["www.fltrp.com/c/2026-08-24/","www.fltrp.com/upload/resources/file/2026/08/24/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+price_table = true
+file_role = "price_catalog"
+stop_on_restriction = true
+
+[[source]]
+id = "LY-SY"
+agency = "莱阳市实验中学"
+level = "school"
+region = "烟台莱阳"
+term = "2026-autumn"
+url = "https://www.yantai.gov.cn/col/col77013/art/2025/art_77013_3289796.html"
+extra = []
+adapter = "school_subject"
+title = "莱阳市实验中学 2026 年教材选用目录"
+access = "metadata_only"
+allow = ["www.yantai.gov.cn/col/col77013/art/2025/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "YT-8"
+agency = "烟台第八中学"
+level = "school"
+region = "烟台芝罘"
+term = "2026-autumn"
+url = "https://www.yantai.gov.cn/col/col80553/art/2026/art_f62729a81e9446aeaadeb598860a8b5a.html"
+extra = []
+adapter = "school_subject"
+title = "烟台第八中学 2026 年教材选用目录"
+access = "metadata_only"
+allow = ["www.yantai.gov.cn/col/col80553/art/2026/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "YT-7"
+agency = "山东省烟台第七中学"
+level = "school"
+region = "烟台芝罘"
+term = "2026-autumn"
+url = "https://www.yantai.gov.cn/col/col80356/art/2026/art_fc2ec5543be0435d8d50bb9a84f97ee5.html"
+extra = []
+adapter = "school_subject"
+title = "山东省烟台第七中学 2026 年教材选用目录"
+access = "metadata_only"
+allow = ["www.yantai.gov.cn/col/col80356/art/2026/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "YT-12"
+agency = "山东省烟台第十二中学"
+level = "school"
+region = "烟台芝罘"
+term = "2026-autumn"
+url = "https://www.yantai.gov.cn/col/col82135/art/2026/art_0597f62ac5d34cc1bec0b903c990a635.html"
+extra = []
+adapter = "school_subject"
+title = "山东省烟台第十二中学 2026 年教材使用目录"
+access = "metadata_only"
+allow = ["www.yantai.gov.cn/col/col82135/art/2026/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "LK-CS"
+selection_style = "school_high"
+selection_title = "龙口崇实中学2026-2027学年教材选用目录"
+selection_region = "山东烟台龙口崇实中学"
+agency = "龙口崇实中学"
+level = "school"
+region = "烟台龙口"
+term = "2026-autumn"
+url = "https://www.yantai.gov.cn/col/col94288/art/2026/art_1f07c2d1730d44f6b9c2406690b2126c.html"
+extra = []
+adapter = "school_table"
+title = "龙口崇实中学 2026 年教材选用目录"
+access = "metadata_only"
+allow = ["www.yantai.gov.cn/col/col94288/art/2026/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+html_table = true
+
+[[source]]
+id = "LY-4-use"
+agency = "莱阳市第四中学"
+level = "school"
+region = "烟台莱阳"
+term = "2026-autumn"
+url = "https://www.yantai.gov.cn/col/col110155/art/2026/art_2bb8c28344064c3fb094d7fe70013753.html"
+extra = []
+adapter = "school_subject"
+title = "莱阳市第四中学 2026 年教材使用目录"
+access = "metadata_only"
+allow = ["www.yantai.gov.cn/col/col110155/art/2026/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "LY-4-sel"
+agency = "莱阳市第四中学"
+level = "school"
+region = "烟台莱阳"
+term = "2026-autumn"
+url = "https://www.yantai.gov.cn/col/col110155/art/2026/art_2f739b00f2104a16b9730f31226ec686.html"
+extra = []
+adapter = "school_subject"
+title = "莱阳市第四中学 2026 年教材选用目录"
+access = "metadata_only"
+allow = ["www.yantai.gov.cn/col/col110155/art/2026/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+
+[[source]]
+id = "CSP-SPRING"
+agency = "科学普及出版社"
+level = "publisher"
+region = "全国"
+term = "2020-spring"
+url = "https://www.cspbooks.com.cn/content/923"
+extra = []
+adapter = "publisher_handouts"
+title = "科普社2020春季学期电子版教材资源免费向师生开放"
+access = "direct_file"
+allow = ["www.cspbooks.com.cn/content/923","docs.cspbooks.com.cn/2020/02/08/books/"]
+days = 30
+validation = "runtime"
+pages = 24
+depth = 0
+check_title = "科普社2020春季学期电子版教材资源免费向师生开放"
+access_note = "面向在校师生免费开放，禁止商业性使用。保留 2020 年春季历史属性。"
+book_index = true
+interval = 3
+stop_on_restriction = true
+
+[[source]]
+id = "AKU-ENG"
+agency = "安康学院"
+level = "school"
+region = "陕西安康"
+term = "historical"
+url = "https://dfl.aku.edu.cn/zyrzyshpg1/zxyyjyalk/zxxyydzcl.htm"
+extra = []
+adapter = "college_index"
+title = "中小学英语电子教材"
+access = "direct_file"
+allow = ["dfl.aku.edu.cn/zyrzyshpg1/zxyyjyalk/","dfl.aku.edu.cn/info/1636/","dfl.aku.edu.cn/system/_content/download.jsp"]
+days = 30
+validation = "runtime"
+pages = 24
+depth = 3
+article_path = "/info/1636/"
+interval = 3
+stop_on_restriction = true
+
+[[source]]
+id = "WX-SC"
+agency = "新华文轩出版传媒股份有限公司文轩连锁分公司"
+level = "publisher"
+region = "四川"
+term = "historical"
+url = "https://www.winshareyj.com/winshare-web-cscfront/dzjc/front/index"
+extra = []
+adapter = "school_library"
+title = "四川中小学电子教材免费下载"
+access = "metadata_only"
+allow = ["www.winshareyj.com/winshare-web-cscfront/dzjc/front/","www.winshareyj.com/winshare-web-cscfront/home/front/loadBusinessRule"]
+days = 30
+validation = "runtime"
+pages = 24
+depth = 0
+interval = 3
+rights = "https://www.winshareyj.com/winshare-web-cscfront/home/front/loadBusinessRule?ruleType=5"
+delivery = ["csc-upload.oss-cn-shanghai.aliyuncs.com/resource/sourceFile/"]
+access_note = "版权声明第四条限定学校教学活动用途。公开列表和功能分开登记，仅经本人确认用途后保存原件。"
+stop_on_restriction = true
+
+[[source]]
+id = "YW-PRICE-A"
+agency = "语文出版社有限公司"
+level = "publisher"
+region = "全国"
+term = "2026-autumn"
+url = "https://www.ywcbs.com/xwdt/zxdt/202608/t20260804_1353.html"
+extra = []
+adapter = "tariff"
+title = "语文出版社有限公司关于各省市教材教辅零售价格的公示(第一批)"
+access = "direct_file"
+allow = ["www.ywcbs.com/xwdt/zxdt/202608/"]
+days = 30
+validation = "runtime"
+pages = 24
+depth = 0
+price_images = true
+price_table = true
+regional_pages = true
+stop_on_restriction = true
+check_title = "语文出版社有限公司关于各省市教材教辅零售价格的公示"
+
+[[source]]
+id = "HNC-EN"
+agency = "湖南少年儿童出版社"
+level = "publisher"
+region = "湖南"
+term = "historical"
+url = "https://news.bakclass.com/news/newsArticle?bennerId=37&bennerName=%E6%B9%98%E6%95%99%E5%87%BA%E7%89%88&newsId=1773"
+extra = []
+adapter = "teaching_sets"
+title = "湘少版小学英语教材免费下载"
+access = "direct_file"
+allow = ["news.bakclass.com/news/newsArticle","bkw-legacy-1253158545.cos.ap-guangzhou.myqcloud.com/cms/news/2020-02-04/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+book_index = true
+standalone = true
+
+[[source]]
+id = "EOL-20"
+agency = "教育在线转载教育部教材局通告"
+level = "platform"
+region = "全国"
+term = "historical"
+url = "https://news.eol.cn/yaowen/202002/t20200214_1711808.shtml"
+extra = []
+adapter = "press_links"
+title = "关于发布中小学国家课程教材电子版链接的通告"
+access = "direct_file"
+allow = ["news.eol.cn/yaowen/202002/t20200214_1711808.shtml","www.gjs.cn/UploadFiles/xkzy/2020/2/","gjs.cn/UploadFiles/xkzy/2020/2/","gjs-resourse.oss-cn-shenzhen.aliyuncs.com/official-website/media/UploadFiles/xkzy/2020/2/","www.xilingbook.com/xiazai/","xz.zjeph.com/download/20200208jiaocai/xinxi/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+check_title = "关于发布中小学国家课程教材电子版链接的通告"
+book_index = true
+
+[[source]]
+id = "MAP-SH-26"
+agency = "中华地图学社"
+level = "publisher"
+region = "上海"
+term = "2026-autumn"
+url = "https://www.sinomaps.com/xwdt/gsgg/202609/22/1662676311596902368.html"
+extra = []
+adapter = "tariff"
+title = "上海市中小学教材零售价格信息报送表（学社 2026秋）"
+access = "direct_file"
+allow = ["www.sinomaps.com/xwdt/gsgg/202609/22/1662676311596902368.html","www.sinomaps.com/files/headimg/2eb54796-2d1c-47a4-a85e-2c334d402fc8.pdf"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+price_table = true
+single_publisher = true
+check_title = "上海市中小学教材零售价格信息报送表"
+
+[[source]]
+id = "MAP-ZJ-26"
+agency = "中华地图学社"
+level = "publisher"
+region = "浙江"
+term = "2026-autumn"
+url = "https://www.sinomaps.com/xwdt/gsgg/202608/31/1662676311596902289.html"
+extra = []
+adapter = "tariff"
+title = "浙江省中小学教辅材料零售价格核定申报表（2026年秋季）"
+access = "direct_file"
+allow = ["www.sinomaps.com/xwdt/gsgg/202608/31/1662676311596902289.html","www.sinomaps.com/files/headimg/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+price_images = true
+price_body = ".er_des_content"
+price_table = true
+check_title = "浙江省中小学教辅材料零售价格核定申报表"
+
+[[source]]
+id = "MAP-GX-26"
+agency = "中国地图出版社集团教辅出版分社"
+level = "publisher"
+region = "广西"
+term = "2026-autumn"
+url = "https://www.sinomaps.com/xwdt/gsgg/202607/08/1662676311596901570.html"
+extra = []
+adapter = "tariff"
+title = "2026年秋季广西中小学教辅材料零售价格公示表"
+access = "direct_file"
+allow = ["www.sinomaps.com/xwdt/gsgg/202607/08/1662676311596901570.html","www.sinomaps.com/files/headimg/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+price_images = true
+price_body = ".er_des_content"
+price_table = true
+check_title = "2026年秋季广西中小学教辅材料零售价格公示表"
+
+[[source]]
+id = "HY-HA-A"
+agency = "海燕出版社"
+level = "publisher"
+region = "河南"
+term = "2026-autumn"
+url = "https://www.haiyan.com/article-486-1.html"
+extra = []
+adapter = "tariff"
+title = "公示：河南省2026年秋季2027年春季中小学教科书价格申报表"
+access = "direct_file"
+allow = ["www.haiyan.com/article-486-1.html","www.haiyan.com/data/attachment/portal/202609/09/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+price_images = true
+price_body = "#article_content"
+price_table = true
+form_title = "公示：河南省2026年秋季2027年春季中小学教科书价格申报表"
+check_title = "公示：河南省2026年秋季2027年春季中小学教科书价格申报表"
+form_count = 1
+
+[[source]]
+id = "HY-NX-26"
+agency = "海燕出版社"
+level = "publisher"
+region = "宁夏"
+term = "2026-autumn"
+url = "https://www.haiyan.com/article-489-1.html"
+extra = []
+adapter = "tariff"
+title = "2026年秋季宁夏回族自治区中小学教材教辅零售价格备查表"
+access = "direct_file"
+allow = ["www.haiyan.com/article-489-1.html","www.haiyan.com/data/attachment/portal/202612/04/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+price_images = true
+price_body = "#article_content"
+price_table = true
+form_title = "2026年秋季宁夏回族自治区中小学教材教辅零售价格备查表"
+check_title = "2026年秋季宁夏回族自治区中小学教材教辅零售价格备查表"
+form_count = 2
+
+[[source]]
+id = "HY-HA-B"
+agency = "海燕出版社"
+level = "publisher"
+region = "河南"
+term = "2026-autumn"
+url = "https://www.haiyan.com/article-488-1.html"
+extra = []
+adapter = "tariff"
+title = "河南省2006年秋季2027年春季中小学教科书价格申报表"
+access = "direct_file"
+allow = ["www.haiyan.com/article-488-1.html","www.haiyan.com/data/attachment/portal/202611/11/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+price_images = true
+price_body = "#article_content"
+price_table = true
+form_title = "河南省2006年秋季2027年春季中小学教科书价格申报表"
+check_title = "河南省2006年秋季2027年春季中小学教科书价格申报表"
+form_count = 2
+printed_heading = "河南省2026年秋季2027年春季中小学教科书价格申报表"
+access_note = "网页标题首年为 2006，两张公示原图标题均印 2026 年秋季和 2027 年春季。本学期只采用明确属于秋季的分册。"
+
+[[source]]
+id = "SSTE-HA-26"
+agency = "上海科技教育出版社有限公司"
+level = "publisher"
+region = "河南"
+term = "2026-autumn"
+url = "https://www.sste.com/news2/3467.html"
+extra = []
+adapter = "tariff"
+title = "河南26秋27春教材价格公示表"
+access = "direct_file"
+allow = ["www.sste.com/news2/3467.html","www.sste.com/uploads/20260904/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+price_images = true
+price_body = ".news_cont .contbox:has(img[src])"
+price_table = true
+form_title = "河南26秋27春教材价格公示表"
+check_title = "河南26秋27春教材价格公示表"
+form_count = 2
+
+[[source]]
+id = "SSTE-GX-T"
+agency = "上海科技教育出版社有限公司"
+level = "publisher"
+region = "广西"
+term = "2026-autumn"
+url = "https://www.sste.com/news2/3457.html"
+extra = []
+adapter = "tariff"
+title = "2026秋广西省教材公示（上海科技教育）"
+access = "direct_file"
+allow = ["www.sste.com/news2/3457.html","www.sste.com/uploads/20260831/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+price_images = true
+price_body = ".news_cont .contbox:has(img[src])"
+price_table = true
+form_title = "2026秋广西省教材公示（上海科技教育）"
+check_title = "2026秋广西省教材公示（上海科技教育）"
+form_count = 2
+
+[[source]]
+id = "SSTE-GX-S"
+agency = "上海科技教育出版社有限公司"
+level = "publisher"
+region = "广西"
+term = "2026-autumn"
+url = "https://www.sste.com/news2/3458.html"
+extra = []
+adapter = "tariff"
+title = "2026秋广西省教辅公示（上海科技教育）"
+access = "direct_file"
+allow = ["www.sste.com/news2/3458.html","www.sste.com/uploads/20260831/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+price_images = true
+price_body = ".news_cont .contbox:has(img[src])"
+price_table = true
+form_title = "2026秋广西省教辅公示（上海科技教育）"
+check_title = "2026秋广西省教辅公示（上海科技教育）"
+form_count = 4
+
+[[source]]
+id = "HY-HA-C"
+agency = "海燕出版社"
+level = "publisher"
+region = "河南"
+term = "2026-autumn"
+url = "https://www.haiyan.com/article-487-1.html"
+extra = []
+adapter = "tariff"
+title = "河南省中小学教辅材料零售价格确认表-2026年秋"
+access = "direct_file"
+allow = ["www.haiyan.com/article-487-1.html","www.haiyan.com/data/attachment/portal/202609/09/"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+provisional = true
+price_images = true
+price_body = "#article_content"
+price_table = true
+form_title = "河南省中小学教辅材料零售价格确认表-2026年秋"
+check_title = "河南省中小学教辅材料零售价格确认表-2026年秋"
+form_count = 7
+
+[[source]]
+id = "RJYC-SN-26"
+agency = "人教玉成公司"
+level = "publisher"
+region = "陕西"
+term = "2026-autumn"
+url = "https://www.pep.com.cn/rjyc/jyzx/xxgg/202609/t20260930_2008305.html"
+extra = []
+adapter = "tariff"
+title = "关于陕西省中小学教辅材料《同步测控优化设计》2026年秋季零售价格的公示"
+access = "direct_file"
+allow = ["www.pep.com.cn/rjyc/jyzx/xxgg/202609/t20260930_2008305.html","www.pep.com.cn/rjyc/jyzx/xxgg/202609/W020260930570274610551.pdf"]
+days = 7
+validation = "runtime"
+pages = 24
+depth = 0
+price_table = true
+provisional = true
+check_title = "关于陕西省中小学教辅材料《同步测控优化设计》2026年秋季零售价格的公示"
+
+# 书目、原件均留在用户的资料根目录。须由 investigate 明确选择，普通运行不请求文件。
+[[source]]
+id = "GH-NEW"
+agency = "NBrangerF/China-Textbook-New"
+title = "社区整理的中小学教材目录"
+level = "community"
+region = "待核"
+term = "unknown"
+url = "https://github.com/NBrangerF/China-Textbook-New"
+access = "direct_file"
+adapter = "community"
+allow = ["github.com/NBrangerF/China-Textbook-New", "api.github.com/repos/NBrangerF/China-Textbook-New/git", "raw.githubusercontent.com/NBrangerF/China-Textbook-New"]
+days = 30
+
+[[source]]
+id = "GH-TAP"
+agency = "TapXWorld/ChinaTextbook"
+title = "社区整理的中小学教材目录"
+level = "community"
+region = "待核"
+term = "unknown"
+url = "https://github.com/TapXWorld/ChinaTextbook"
+access = "direct_file"
+adapter = "community"
+allow = ["github.com/TapXWorld/ChinaTextbook", "api.github.com/repos/TapXWorld/ChinaTextbook/git", "raw.githubusercontent.com/TapXWorld/ChinaTextbook"]
+days = 30
+
+[[source]]
+id = "GH-G9"
+agency = "liuyyx/grade9-textbooks-2026"
+title = "九年级上册社区教材发布页"
+level = "community"
+region = "待核"
+term = "unknown"
+url = "https://github.com/liuyyx/grade9-textbooks-2026/releases/tag/v2026.1"
+access = "direct_file"
+adapter = "community"
+release_id = "1437277592"
+release_tag = "v2026.1"
+release_grade = "9"
+release_volume = "上册"
+allow = ["github.com/liuyyx/grade9-textbooks-2026/releases/", "release-assets.githubusercontent.com/github-production-release-asset/1437277592/"]
+days = 30
+
+
+[[source]]
+id = "BJFT-26"
+agency = "北京市丰台区教育委员会"
+title = "丰台区中小学教科书选用结果"
+level = "city"
+region = "北京丰台"
+term = "2026-autumn"
+url = "https://www.bjft.gov.cn/xxfb/zdlygs/c100013/202611/t20261119_230723.shtml"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "selection"
+allow = ["www.bjft.gov.cn/xxfb/zdlygs/c100013/202611/t20261119_230723.shtml"]
+days = 30
+
+[[source]]
+id = "BJFT-24"
+agency = "北京市丰台区教育委员会"
+title = "2024年丰台区义教阶段教材选用结果"
+level = "city"
+region = "北京丰台"
+term = "2024-autumn"
+url = "https://www.bjft.gov.cn/ftq/c100013/202408/c4465ea04f694eaa9b2dcfd1466236dd.shtml"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "transition"
+allow = ["www.bjft.gov.cn/ftq/c100013/202408/c4465ea04f694eaa9b2dcfd1466236dd.shtml"]
+days = 30
+
+[[source]]
+id = "BJHR-24"
+agency = "北京市怀柔区教育委员会"
+title = "中小学教科书选用结果"
+level = "city"
+region = "北京怀柔"
+term = "2024-autumn"
+url = "https://www.bjhr.gov.cn/zwgk/zfxxgkjg/qzfbmdh/qjwdh/jwzdly/202210/t20221018_2838214.html"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "list"
+allow = ["www.bjhr.gov.cn/zwgk/zfxxgkjg/qzfbmdh/qjwdh/jwzdly/202210/t20221018_2838214.html"]
+days = 30
+
+[[source]]
+id = "MOE-REV"
+agency = "教育部网站"
+title = "义务教育统编教材"
+level = "national"
+region = "全国"
+term = "2024-autumn"
+url = "https://hudong.moe.gov.cn/jyb_xwfb/s5147/202408/t20240828_1147579.html"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "news"
+allow = ["hudong.moe.gov.cn/jyb_xwfb/s5147/202408/t20240828_1147579.html"]
+days = 30
+
+[[source]]
+id = "BJ-NAT24"
+agency = "北京市教育委员会转教育部办公厅"
+title = "2024年义务教育国家课程教学用书目录"
+level = "national"
+region = "全国"
+term = "2024-autumn"
+url = "https://jw.beijing.gov.cn/xxgk/2024zcwj/2024qtwj/202408/W020240905543232813376.pdf"
+access = "direct_file"
+adapter = "edition_selection"
+style = "reference"
+allow = ["jw.beijing.gov.cn/xxgk/2024zcwj/2024qtwj/202408/W020240905543232813376.pdf"]
+days = 30
+
+[[source]]
+id = "BJ-REV"
+agency = "北京市政府"
+title = "北京出版集团"
+level = "province"
+region = "北京"
+term = "2024-autumn"
+url = "https://www.beijing.gov.cn/ywdt/gzdt/202408/t20240812_3771364.html"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "news"
+allow = ["www.beijing.gov.cn/ywdt/gzdt/202408/t20240812_3771364.html"]
+days = 30
+
+[[source]]
+id = "QFSY-26"
+agency = "曲阜市实验学校"
+title = "曲阜市实验学校2025-2026教科书、教辅材料选用、使用目录"
+level = "school"
+region = "山东曲阜实验学校"
+term = "2026-spring"
+url = "https://www.jining.gov.cn/art/2026/4/24/art_85861_2932070.html"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "school_list"
+allow = ["www.jining.gov.cn/art/2026/4/24/art_85861_2932070.html"]
+days = 30
+
+[[source]]
+id = "YTP-LX"
+agency = "烟台市蓬莱区大柳行中学"
+title = "大柳行中学2026-2027学年教科书和教辅材料使用目录"
+level = "school"
+region = "山东烟台蓬莱大柳行中学"
+term = "2026-autumn"
+url = "https://www.yantai.gov.cn/col/col82039/art/2026/art_9b21b199542b4f31a414d30aef14a76c.html"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "school_subject"
+allow = ["www.yantai.gov.cn/col/col82039/art/2026/art_9b21b199542b4f31a414d30aef14a76c.html"]
+days = 30
+
+[[source]]
+id = "SX-CG26"
+agency = "中国政府采购网"
+title = "山西省2026年中央免费教科书经费"
+level = "province"
+region = "山西"
+term = "2026-autumn"
+url = "https://www.ccgp.gov.cn/cggg/dfgg/dylygg/202608/t20260819_27168750.htm"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "news"
+allow = ["www.ccgp.gov.cn/cggg/dfgg/dylygg/202608/t20260819_27168750.htm"]
+days = 30
+
+[[source]]
+id = "MOE-U19"
+agency = "教育部"
+title = "对十三届全国人大二次会议第2929号建议的答复"
+level = "national"
+region = "全国"
+term = "2019-autumn"
+url = "https://www.moe.gov.cn/jyb_xxgk/xxgk_jyta/jyta_jiaocaiju/201909/t20190904_397321.html"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "news"
+allow = ["www.moe.gov.cn/jyb_xxgk/xxgk_jyta/jyta_jiaocaiju/201909/t20190904_397321.html"]
+days = 30
+
+[[source]]
+id = "CQ-REV"
+agency = "重庆市政府"
+title = "新版教材“新”在哪里"
+level = "province"
+region = "重庆"
+term = "2026-autumn"
+url = "https://www.cq.gov.cn/ywdt/jrcq/202609/t20260903_16024177_app.html"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "news"
+allow = ["www.cq.gov.cn/ywdt/jrcq/202609/t20260903_16024177_app.html"]
+days = 30
+
+[[source]]
+id = "FZ-REV"
+agency = "福州市长乐区政府转中国教育报"
+title = "今年秋季开学，全国小学、初中有新变化"
+level = "national"
+region = "全国"
+term = "2026-autumn"
+url = "https://www.fzcl.gov.cn/xjwz/zwgk/zfxxgkzdgz/jy/ywjy/202609/t20260903_5367369.htm"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "news"
+allow = ["www.fzcl.gov.cn/xjwz/zwgk/zfxxgkzdgz/jy/ywjy/202609/t20260903_5367369.htm"]
+days = 30
+
+[[source]]
+id = "JN-26"
+agency = "济南市政府"
+title = "咨询济南市小学所使用的语文、数学、英语教材是否为人教版"
+level = "city"
+region = "山东济南"
+term = "2026-autumn"
+url = "https://www.jinan.gov.cn/col/col118356/art/2026/art_15546adb5e104e9e889f022a9f404281.html"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "news"
+allow = ["www.jinan.gov.cn/col/col118356/art/2026/art_15546adb5e104e9e889f022a9f404281.html"]
+days = 30
+
+[[source]]
+id = "BJHR-25"
+agency = "北京市怀柔区教育委员会"
+title = "怀柔区小学、初中、高中教育教学用书目录"
+level = "city"
+region = "北京怀柔"
+term = "2025-autumn"
+url = "https://www.bjhr.gov.cn/zwgk/zfxxgkjg/qzfbmdh/qjwdh/jwzdly/202509/t20250926_4211009.html"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "list"
+allow = ["www.bjhr.gov.cn/zwgk/zfxxgkjg/qzfbmdh/qjwdh/jwzdly/202509/t20250926_4211009.html"]
+days = 30
+
+[[source]]
+id = "LA-25"
+agency = "六安市政府"
+title = "六安市小学选用教材目录"
+level = "city"
+region = "安徽六安"
+term = "2025-spring"
+url = "https://www.luan.gov.cn/mslyfw/jyfw/xxjy/xxxx/10683200.html"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "subject_selection"
+allow = ["www.luan.gov.cn/mslyfw/jyfw/xxjy/xxxx/10683200.html"]
+days = 30
+
+[[source]]
+id = "GH-HIGH"
+agency = "CodeByJLH/CN-PEP-Textbooks-Senior"
+title = "人教及统编高中教材版本核对"
+level = "community"
+region = "待核"
+term = "unknown"
+url = "https://github.com/CodeByJLH/CN-PEP-Textbooks-Senior"
+access = "direct_file"
+adapter = "community"
+allow = ["github.com/CodeByJLH/CN-PEP-Textbooks-Senior", "api.github.com/repos/CodeByJLH/CN-PEP-Textbooks-Senior/git", "raw.githubusercontent.com/CodeByJLH/CN-PEP-Textbooks-Senior/", "media.githubusercontent.com/media/CodeByJLH/CN-PEP-Textbooks-Senior/"]
+days = 30
+
+[[source]]
+id = "GH-COLLATE"
+agency = "hellowinter2025/textbook-revision-2024-2026"
+title = "高中两批教材的正文差异清单"
+level = "community"
+region = "待核"
+term = "unknown"
+url = "https://github.com/hellowinter2025/textbook-revision-2024-2026"
+access = "metadata_only"
+adapter = "community"
+allow = ["github.com/hellowinter2025/textbook-revision-2024-2026", "api.github.com/repos/hellowinter2025/textbook-revision-2024-2026/git", "raw.githubusercontent.com/hellowinter2025/textbook-revision-2024-2026/"]
+days = 30
+
+
+[[source]]
+id = "YT-ZY26"
+agency = "招远市第九中学"
+title = "招远市第九中学2026秋-2027春季普通高中教材、教辅使用目录"
+level = "school"
+region = "山东烟台招远九中"
+term = "2026-autumn"
+url = "https://www.yantai.gov.cn/col/col67551/art/2026/art_63627b5db3164927a5ad8c272061255c.html"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "school_high"
+allow = ["www.yantai.gov.cn/col/col67551/art/2026/art_63627b5db3164927a5ad8c272061255c.html"]
+days = 30
+
+[[source]]
+id = "YT-PL26"
+agency = "烟台市蓬莱区大柳行小学"
+title = "大柳行小学教材和教辅使用目录"
+level = "school"
+region = "山东烟台蓬莱大柳行小学"
+term = "2026-autumn"
+url = "https://www.yantai.gov.cn/col/col82056/art/2026/art_bf6319ec7a7a49369c5293b4726aa68e.html"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "school_primary"
+allow = ["www.yantai.gov.cn/col/col82056/art/2026/art_bf6319ec7a7a49369c5293b4726aa68e.html"]
+days = 30
+
+[[source]]
+id = "YT-LG26"
+agency = "龙口市兰高镇兰高学校"
+title = "龙口市兰高镇兰高学校教材使用目录"
+level = "school"
+region = "山东烟台龙口兰高学校"
+term = "2026-autumn"
+url = "https://www.yantai.gov.cn/col/col97952/art/2026/art_0f195b333fe146e49f315bcd1d94a72c.html"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "school_subject"
+allow = ["www.yantai.gov.cn/col/col97952/art/2026/art_0f195b333fe146e49f315bcd1d94a72c.html"]
+days = 30
+
+[[source]]
+id = "JN-YC26"
+agency = "济宁市育才中学"
+title = "2026年济宁市育才中学教学用书公示目录"
+level = "school"
+region = "山东济宁育才中学"
+term = "2026-spring"
+url = "https://www.jining.gov.cn/art/2026/9/2/art_81487_2939218.html"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "school_spring"
+allow = ["www.jining.gov.cn/art/2026/9/2/art_81487_2939218.html"]
+days = 30
+
+[[source]]
+id = "YT-PL-EN"
+agency = "烟台市蓬莱区村里集中学"
+title = "烟台市蓬莱区村里集中学2026年招生方案"
+level = "school"
+region = "山东烟台蓬莱"
+term = "2026-autumn"
+url = "https://www.yantai.gov.cn/col/col81988/art/2026/art_2d8ada71bcc3468d89570c18e45f6187.html"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "news"
+allow = ["www.yantai.gov.cn/col/col81988/art/2026/art_2d8ada71bcc3468d89570c18e45f6187.html"]
+days = 30
+
+[[source]]
+id = "YT-PL-SC"
+agency = "烟台市蓬莱区"
+title = "2026年蓬莱区义务教育学校名录"
+level = "city"
+region = "山东烟台蓬莱"
+term = "2026-autumn"
+url = "https://www.penglai.gov.cn/col/col35774/art/2026/art_03cf272af4b4432ebf856749314da93c.html"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "news"
+allow = ["www.penglai.gov.cn/col/col35774/art/2026/art_03cf272af4b4432ebf856749314da93c.html"]
+days = 30
+
+[[source]]
+id = "BJ-HS22"
+agency = "北京市政府转载教育部发布会消息"
+title = "29个省份启动高考综合改革"
+level = "national"
+region = "全国"
+term = "2022-autumn"
+url = "https://www.beijing.gov.cn/ywdt/zybwdt/202209/t20220916_2816806.html"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "news"
+allow = ["www.beijing.gov.cn/ywdt/zybwdt/202209/t20220916_2816806.html"]
+days = 30
+
+[[source]]
+id = "MOE-HS26"
+agency = "教育部网站"
+title = "高质量教材体系映照育人初心"
+level = "national"
+region = "全国"
+term = "2026-autumn"
+url = "https://hudong.moe.gov.cn/jyb_xwfb/s5147/202609/t20260907_1449516.html"
+access = "metadata_only"
+adapter = "edition_selection"
+style = "news"
+allow = ["hudong.moe.gov.cn/jyb_xwfb/s5147/202609/t20260907_1449516.html"]
+days = 30
+
+[[source]]
+id = "SD-JH26"
+agency = "山东省四年制初中教材目录（烟台市政府公开）"
+title = "山东省2026年秋季义教四年制初中教材目录"
+level = "province"
+region = "山东"
+term = "2026-autumn"
+url = "https://www.yantai.gov.cn/cms_files/filemanager/49/attach/20269/da526a05096148738bf57ecffe6a9afd.pdf?fileName=26%E7%A7%8B%E5%88%9D%E4%B8%AD%E6%95%99%E6%9D%90%E6%95%99%E5%8F%82.pdf"
+access = "direct_file"
+adapter = "edition_selection"
+style = "reference_four"
+allow = ["www.yantai.gov.cn/cms_files/filemanager/49/attach/20269/da526a05096148738bf57ecffe6a9afd.pdf"]
+days = 30
+
+[[source]]
+id = "FJ-HS22"
+agency = "福建省教育厅公开教育部目录及地方目录"
+title = "2022年普通高中国家课程教学用书目录（根据2017年版课程标准修订）"
+level = "national"
+region = "全国"
+term = "2022-autumn"
+url = "https://jyt.fujian.gov.cn/xxgk/zywj/202205/P020220517540075245309.pdf"
+access = "direct_file"
+adapter = "edition_selection"
+style = "reference_high"
+allow = ["jyt.fujian.gov.cn/xxgk/zywj/202205/P020220517540075245309.pdf"]
+days = 30
+
+[[source]]
+id = "SD-HS23"
+agency = "烟台市教育局转发山东省教育厅文件"
+title = "2023年普通高中国家课程教学用书目录（根据2017年版课程标准修订）"
+level = "national"
+region = "全国"
+term = "2023-autumn"
+url = "https://www.yantai.gov.cn/cms_files/jcms1/web1/site/attach/0/886f91f76acf449c823bf6b146603d79.pdf?fileName=886f91f76acf449c823bf6b146603d79.pdf"
+access = "direct_file"
+adapter = "edition_selection"
+style = "reference_high"
+allow = ["www.yantai.gov.cn/cms_files/jcms1/web1/site/attach/0/886f91f76acf449c823bf6b146603d79.pdf"]
+days = 30
+
+
+[[source]]
+id = "CC-SHM"
+agency = "Coming Cloud 第三方公开文件目录"
+level = "community"
+region = "待核"
+term = "unknown"
+title = "沪教版高中数学公开文件目录"
+url = "https://file.mtxtf.com/textbook/HighSchool/%E6%95%B0%E5%AD%A6/%E6%B2%AA%E6%95%99%E7%89%88/"
+access = "direct_file"
+adapter = "open_directory"
+https_only = true
+course = "数学"
+book_publisher = "上海教育出版社"
+series_label = "沪教版"
+use_scope = "第三方公开文件，仅供本机教学核对，版权归原权利人，未取得再分发授权。"
+allow = ["file.mtxtf.com/textbook/HighSchool/数学/沪教版/"]
+days = 30
+
+[[source]]
+id = "CC-SHE"
+agency = "Coming Cloud 第三方公开文件目录"
+level = "community"
+region = "待核"
+term = "unknown"
+title = "沪教版高中英语公开文件目录"
+url = "https://file.mtxtf.com/textbook/HighSchool/%E8%8B%B1%E8%AF%AD/%E6%B2%AA%E6%95%99%E7%89%88/"
+access = "direct_file"
+adapter = "open_directory"
+https_only = true
+course = "英语"
+book_publisher = "上海教育出版社"
+series_label = "沪教版"
+use_scope = "第三方公开文件，仅供本机教学核对，版权归原权利人，未取得再分发授权。"
+allow = ["file.mtxtf.com/textbook/HighSchool/英语/沪教版/"]
+days = 30
+
+
+[[source]]
+id = "GH-SH"
+agency = "langningchen/shanghai-textbook-data"
+title = "上海五四学制及普通高中教材公开目录"
+level = "community"
+region = "上海"
+term = "unknown"
+url = "https://github.com/langningchen/shanghai-textbook-data"
+access = "direct_file"
+adapter = "community"
+allow = ["github.com/langningchen/shanghai-textbook-data", "api.github.com/repos/langningchen/shanghai-textbook-data/git", "raw.githubusercontent.com/langningchen/shanghai-textbook-data/"]
+days = 30
+
+[[source]]
+id = "GH-WB"
+agency = "13888285815/workbuddy-ChinaTextbook2026"
+title = "五四学制初中统编教材公开书目"
+level = "community"
+region = "全国"
+term = "unknown"
+url = "https://github.com/13888285815/workbuddy-ChinaTextbook2026"
+access = "direct_file"
+adapter = "community"
+allow = ["github.com/13888285815/workbuddy-ChinaTextbook2026", "api.github.com/repos/13888285815/workbuddy-ChinaTextbook2026/git", "raw.githubusercontent.com/13888285815/workbuddy-ChinaTextbook2026/"]
+days = 30
+
+
+[[source]]
+id = "KB-PDF"
+agency = "课本网"
+title = "课本网主科学生教材书目及公开整册"
+level = "community"
+region = "待核"
+term = "unknown"
+url = "https://keben.app/"
+access = "direct_file"
+adapter = "keben"
+https_only = true
+allow = ["keben.app/", "media.keben.app/", "dl2.keben.app/"]
+use_scope = "课本网仅供个人学习和研究，版权归原权利人。不得商用或转发。"
+days = 30
+
+[[source]]
+id = "INDEX-61"
+agency = "六一我能"
+title = "电子课本逐册入口目录"
+level = "community"
+region = "全国"
+term = "unknown"
+url = "https://61me.com/keben/"
+access = "metadata_only"
+adapter = "reading_links"
+https_only = true
+allow = ["61me.com/keben/"]
+days = 30
+
+[[source]]
+id = "INDEX-EG"
+agency = "OpenRaiser / EduGraph"
+title = "国家平台教材编号与版本标签对照"
+level = "community"
+region = "全国"
+term = "unknown"
+url = "https://raw.githubusercontent.com/OpenRaiser/EduGraph/6f27616cbed0de38180ea9eead599f645576df70/catalog-supplements/smartedu-textbooks.json"
+access = "metadata_only"
+adapter = "reading_links"
+https_only = true
+exact_routes = true
+allow = ["raw.githubusercontent.com/OpenRaiser/EduGraph/6f27616cbed0de38180ea9eead599f645576df70/catalog-supplements/smartedu-textbooks.json"]
+sha256 = "695dc5badf8feefa2fd63b16171276de480e8c65f3cc5bc454442dae7605cb81"
+days = 30
+
+[[source]]
+id = "SUN-SCH"
+agency = "北大附中 AI 教材"
+title = "公开下载目录中的本站教材 PDF"
+level = "community"
+region = "待核"
+term = "unknown"
+url = "https://sun.bdfz.net/api/library/release"
+directory = "https://sun.bdfz.net/?view=downloads"
+access = "direct_file"
+adapter = "sun_library"
+allow = ["sun.bdfz.net/api/library/release", "sun.bdfz.net/api/library/editions", "sun.bdfz.net/api/library/downloads", "sun.bdfz.net/files/pdf/"]
+https_only = true
+use_scope = "本站公开提供的教材原件。仅供个人学习，未经授权不得另作他用，不转发。"
+days = 14
+
+[[source]]
+id = "SYN-DIR"
+agency = "中文教科书公开目录"
+title = "公开书目和逐册 PDF 下载菜单"
+level = "community"
+region = "全国"
+term = "unknown"
+url = "https://textbook.synaiv.com/"
+access = "direct_file"
+adapter = "catalog_files"
+https_only = true
+allow = ["textbook.synaiv.com/", "r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/"]
+use_scope = "仅限本人本机非商业学习，遵守书内声明。不转发、不上传。"
+days = 14

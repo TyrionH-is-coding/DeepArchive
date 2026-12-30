@@ -112,6 +112,101 @@ def arguments(argv):
         if name != "plan":
             p.add_argument("--scheduled", action="store_true", help="只使用已登记的库，尊重手动暂停")
             p.add_argument("--open", action="store_true", help="打开本地进度报告")
+    from .keben import SECTIONS
+
+    p = sub("reading-links", "校验国家平台逐册入口，只用公开目录元数据。", "reading-links --refresh")
+    p.add_argument("--term", type=semester)
+    p.add_argument("--refresh", action="store_true", help="更新目录与书架。默认仅校验库内快照")
+    p = sub("menu-files", "核对公开目录与原件规格，默认只读本地索引。", "menu-files --refresh")
+    p.add_argument("--term", type=semester)
+    p.add_argument("--refresh", action="store_true", help="重读书目和下载菜单，不执行站点脚本")
+    p.add_argument("--collect", action="store_true", help="保存菜单公开交付的主科整册，另核版本")
+    p.add_argument("--updates", action="store_true", help="同时检查标称规格和本地不同的已收书目")
+    p.add_argument("--id", dest="platform_ids", action="append", help="限定一个国家平台内容编号，可重复")
+    p.add_argument("--max-files", type=count)
+    p = sub("sun-index", "核对北大附中公开的本站现行整册。默认只校验本地目录。", "sun-index --refresh")
+    p.add_argument("--term", type=semester)
+    p.add_argument("--refresh", action="store_true", help="重读公开目录并验证所有分组分页")
+    p.add_argument("--collect", action="store_true", help="按缺册、待核顺序保存本站公开原件并重建书架")
+    p.add_argument(
+        "--updates", action="store_true", help="同时列出或收取已覆盖书目的不同文件，供正文核对"
+    )
+    p.add_argument("--max-files", type=count)
+    p = sub("book-index", "核对公开主科书目。默认只读本机。", "book-index --section shuxue --refresh")
+    p.add_argument("--term", type=semester)
+    p.add_argument("--section", action="append", choices=tuple(SECTIONS), help="只核对指定学科，可重复")
+    p.add_argument(
+        "--refresh", action="store_true", help="刷新公开书目，配合 --offline 时仅校验本地快照"
+    )
+    p.add_argument("--detail", metavar="ID", help="核对单一学科目录中的一条书目")
+    p.add_argument(
+        "--receive", action="store_true", help="获取 --detail 点选的一册公开 PDF，完成后重建索引"
+    )
+    p = sub("priority", "按当季目标和书内证据重建主科书架，默认不联网。", "priority --scan --offline")
+    p.add_argument("--term", type=semester)
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--plan", action="store_true", help="预览可定向获取的主科书单和传输量")
+    mode.add_argument("--collect", action="store_true", help="按优先级收取整册，核读后重建书架")
+    mode.add_argument("--scan", action="store_true", help="重新核对变动原件的摘要和逐页渲染记录")
+    p.add_argument(
+        "--refresh", action="store_true", help="更新社区书目。添加 --offline 仅重读已封存目录"
+    )
+    p.add_argument(
+        "--repository",
+        action="append",
+        choices=["GH-NEW", "GH-TAP", "GH-HIGH", "GH-SH", "GH-WB"],
+        help="仅处理选定项目，可重复指定。不恢复旧队列",
+    )
+    p.add_argument("--max-files", type=count)
+    p.add_argument("--max-mib", type=positive)
+    p.add_argument("--open", action="store_true", help="完成后打开新版主科书架")
+    p = sub(
+        "investigate",
+        "按冻结口径核对电子教材入口、核价、原件和版本。",
+        "investigate --phase reconcile --offline",
+    )
+    p.add_argument("--term", type=semester)
+    p.add_argument(
+        "--phase",
+        required=True,
+        choices=[
+            "freeze",
+            "seed",
+            "focus",
+            "expand",
+            "merge",
+            "public",
+            "products",
+            "school",
+            "community",
+            "note",
+            "audit",
+            "reconcile",
+            "full",
+        ],
+    )
+    p.add_argument("--site", choices=["all", "pep", "smartedu", "wenxuan", "products"], default="all")
+    p.add_argument("--seed", type=Path, help="逐册 CSV，可选，不提供时仍独立采集")
+    p.add_argument("--sha256", help="逐册 CSV 预期校验值")
+    p.add_argument(
+        "--apply", action="store_true", help="提交种子清单，或核对社区目录并保存原件。默认仅预览"
+    )
+    p.add_argument(
+        "--repository",
+        choices=["GH-NEW", "GH-TAP", "GH-HIGH", "GH-SH", "GH-WB"],
+        help="仅处理所选社区项目。默认核对中小学两库",
+    )
+    p.add_argument("--trace", help="已封口的本地浏览批次编号")
+    p.add_argument("--notes", type=Path, help="本地版本或原表核读 JSON")
+    p.add_argument(
+        "--school-teaching",
+        action="store_true",
+        help="已核对站点声明并确认仅用于本人所在学校教学。仅对 school 阶段生效",
+    )
+    p.add_argument("--list-only", action="store_true", help="五组测试仅取目录，不点击阅读器")
+    p.add_argument("--fresh", action="store_true", help="重新检查所有 PDF 字节和首尾页")
+    p.add_argument("--refresh", action="store_true", help="复查未到期的公开网页，跳过受限页")
+    p.add_argument("--open", action="store_true", help="完成后打开本机资源发现报告")
     p = sub("status", "离线只读查看馆藏、运行与缺口。", "status --json")
     p.add_argument("--term", type=semester)
     p = sub("report", "离线重算报告和书架，只写入本地视图。", "report --open")
@@ -450,6 +545,74 @@ def run_in_vault(v, args):
         v.cfg["ai"]["enabled"] = False
     if cmd == "init":
         return engine.initialize(v, term, remember=True), 0
+    if cmd == "reading-links":
+        from . import reading_links
+
+        return reading_links.workflow(v, term, refresh=args.refresh and not args.offline)
+    if cmd == "menu-files":
+        from . import catalog_files
+
+        return catalog_files.workflow(
+            v,
+            term,
+            refresh=args.refresh,
+            offline=args.offline,
+            collect=args.collect,
+            updates=args.updates,
+            max_files=args.max_files,
+            selected=args.platform_ids,
+        )
+    if cmd == "sun-index":
+        from . import sun_library
+
+        return sun_library.workflow(
+            v,
+            term,
+            refresh=args.refresh,
+            offline=args.offline,
+            collect=args.collect,
+            updates=args.updates,
+            max_files=args.max_files,
+        )
+    if cmd == "book-index":
+        from . import book_index
+
+        return book_index.workflow(
+            v,
+            term,
+            sections=args.section,
+            detail=args.detail,
+            receive_book=args.receive,
+            offline=args.offline,
+            refresh=args.refresh,
+        )
+    if cmd == "priority" or (
+        cmd == "plan" and v.meta("priority.enabled") == "1" and not args.catalog_only
+    ):
+        from . import priority_jobs
+
+        if cmd == "plan" or args.plan:
+            if cmd == "priority" and args.refresh:
+                raise ConfigurationError("预览不修改索引。使用 priority --refresh 更新目录并查看计划")
+            return priority_jobs.plan(
+                v, term, max_files=args.max_files, repositories=getattr(args, "repository", None)
+            ), 0
+        return priority_jobs.workflow(
+            v,
+            term,
+            download=args.collect,
+            scan=args.scan,
+            offline=args.offline,
+            refresh=args.refresh,
+            repositories=args.repository,
+            max_files=args.max_files,
+            max_mib=args.max_mib,
+            open_report=args.open,
+        )
+    if cmd == "investigate":
+        from .discovery import workflow
+
+        return workflow(v, term, args)
     if cmd in ("run", "discover", "resolve"):
         if args.scheduled and v.meta("paused") == "1":
             raise Pause("资料库由用户暂停，未自动恢复")
@@ -575,8 +738,17 @@ def execute(args):
         return None, 0
     readonly = (
         cmd in ("plan", "status", "report", "open", "shelf", "search", "acceptance", "export")
+        or (cmd == "priority" and args.plan)
+        or (cmd == "book-index" and not args.receive and (args.offline or not args.refresh))
+        or (
+            cmd in ("sun-index", "menu-files")
+            and not args.collect
+            and (args.offline or not args.refresh)
+        )
+        or (cmd == "reading-links" and (args.offline or not args.refresh))
         or (cmd in ("sources", "review") and args.operation in ("list", "show"))
         or (cmd == "ingest" and args.dry_run)
+        or (cmd == "investigate" and args.phase == "seed" and not args.apply)
     )
     with Vault(home, readonly=readonly) as v:
         if readonly:

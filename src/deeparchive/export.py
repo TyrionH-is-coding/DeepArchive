@@ -24,7 +24,7 @@ from .storage import (
 )
 from .survey import jurisdictions
 
-FIELDS = "id title kind stage grade subject volume module course publisher series edition printing isbn variant system medium scope terms regions codes approvals total missing_parts sections access check match arrived original_pdf verified verified_pdf companion pending next_check hashes".split()
+FIELDS = "id title kind stage grade subject volume module course publisher series edition printing isbn variant system medium scope terms regions codes approvals total missing_parts sections access check match arrived original_pdf verified verified_pdf companion pending next_check hashes use_scope rights".split()
 
 
 def excel(value):
@@ -36,6 +36,10 @@ def excel(value):
         ("\t", "\r", "\n")
     ):
         return "'" + value
+    if re.fullmatch(r"[\da-fA-F]{8}(?:-[\da-fA-F]{4}){3}-[\da-fA-F]{12}", value) or (
+        re.fullmatch(r"[0-9a-f]{64}", value) and re.search("[a-df]", value)
+    ):
+        return value
     if re.match(r"^(?:0\d|\d{11,}|\d+[-/]\d+)", value):
         return "\u200b" + value
     return value
@@ -210,19 +214,21 @@ def exports(v, folder, lib, status, *, detailed=True):
     )
     csv_write(
         folder / "pdf-tasks.csv",
-        "source_id year candidate_id title state outcome requested bytes error next_check".split(),
+        "source_id year candidate_id title state outcome requested bytes error next_check use_scope rights".split(),
         v.all(
             """SELECT c.source_id,substr(c.term,1,4) year,c.id candidate_id,c.title,c.state,
+                json_extract(c.detail,'$.use_scope') use_scope,json_extract(c.detail,'$.rights') rights,
                 coalesce(r.outcome,CASE WHEN c.state='local' THEN 'cached' WHEN j.state='queued' THEN 'not_run' ELSE j.state END) outcome,coalesce(r.requested,0) requested,r.bytes,coalesce(r.error,c.error) error,c.next_check
                FROM candidate c LEFT JOIN job j ON j.ref=c.id AND j.term=? AND j.kind='download'
                LEFT JOIN run_file r ON r.candidate_id=c.id AND r.run_id=?
-               WHERE c.role!='excluded' AND (lower(c.url) LIKE '%.pdf%' OR EXISTS(SELECT 1 FROM acquisition ac JOIN asset a ON ac.hash=a.hash WHERE ac.candidate_id=c.id AND a.format='pdf')) ORDER BY c.source_id,c.discovered""",
+               WHERE c.role!='excluded' AND (lower(c.url) LIKE '%.pdf%' OR lower(json_extract(c.detail,'$.filename')) LIKE '%.pdf'
+               OR EXISTS(SELECT 1 FROM acquisition ac JOIN asset a ON ac.hash=a.hash WHERE ac.candidate_id=c.id AND a.format='pdf')) ORDER BY c.source_id,c.discovered""",
             (term, status["run"].get("id")),
         ),
     )
     csv_write(
         folder / "objects.csv",
-        "id hash format path bytes pages acquired technical blocking in_scope".split(),
+        "id hash format path bytes pages acquired technical blocking in_scope use_scope rights".split(),
         ({**r, "in_scope": int(r["hash"] in lib.active)} for r in lib.objects.values()),
     )
     json_lines(folder / "inventory.jsonl", inventory(v, items))
@@ -260,6 +266,8 @@ def with_files(v, dest, filters, ids=None):
                     hash=f["hash"],
                     bytes=f["bytes"],
                     original_path=f["path"],
+                    use_scope=f.get("use_scope"),
+                    rights=f.get("rights"),
                     name=safe_name(row["title"])
                     + "-"
                     + str(f["part"])
@@ -281,6 +289,11 @@ def with_files(v, dest, filters, ids=None):
     for x in selected.values():
         _copy(v.file(x["original_path"]), inside(root, x["name"]), x["hash"])
     json_lines(root / "manifest.jsonl", selected.values())
+    if restricted := [x for x in selected.values() if x["use_scope"]]:
+        atomic(
+            root / "原件使用范围.txt",
+            "\n".join(f"{x['name']}　{x['use_scope']}　{x['rights'] or ''}" for x in restricted),
+        )
     return {"objects": len(selected), "folder": str(root)}
 
 

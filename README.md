@@ -18,6 +18,12 @@
 - `-NoOpen` 关闭自动打开，`-Offline` 禁止采集网络请求。已安装后可直接使用 `.venv`。默认一直工作到本周期无到期可执行任务。可临时指定 `-MaxFiles 20` 或 `-MaxMiB 750`。
 - 每个域名同时只处理一个请求，默认全局最多三个。磁盘预留 5 GiB 与容量 5% 中较大的一项。若暂停，请按报告处理后用原命令继续。安装脚本不会注册任务或修改执行策略。
 
+## 主科整册书架
+
+已有当季目录时，运行 `uv run --locked deeparchive priority --offline` 重建本地书架。打开资料库内的 `shelf/index.html`，查看现行整册、候选、历史版、其他资料和逐册缺口。阅读入口、实收 PDF、正文完整度和印次分开核实。重建索引不会删除教材。
+
+[主科书架与 P0 至 P3 分级](docs/priority.md) · [逐册发现与核价](docs/discovery.md) · [备份与运行维护](docs/operations.md)
+
 ## 找书与查看进度
 
 ```powershell
@@ -35,6 +41,7 @@ $da = '.\.venv\Scripts\deeparchive.exe'
 
 | 我想做什么 | 入口 |
 | --- | --- |
+| 用 Edge 遍历人教社与国家平台，查核价、找原件、复核旧馆藏 | [逐册发现与核对](docs/discovery.md) · `reports\latest\discovery.html` |
 | 改学期、增加来源、追查失效附件或编写站点适配器 | [来源与补录](docs/sources.md) |
 | 看缺卷、纠错、安装 OCR、续跑、迁移、备份、恢复 | [运维手册](docs/operations.md) |
 | 核对统计、数据表、导出和增量同步 | [数据模型](docs/data-model.md) |

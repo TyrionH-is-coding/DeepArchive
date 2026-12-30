@@ -149,7 +149,7 @@ def match_asset(v, sha):
     text = norm("".join(sample.values()))
     for c in v.all(
         """SELECT c.*,ac.part,ac.total,ac.original,ac.version,ac.parent FROM acquisition ac
-                   JOIN candidate c ON c.id=ac.candidate_id WHERE ac.hash=?""",
+                   JOIN candidate c ON c.id=ac.candidate_id WHERE ac.hash=? AND ac.role!='excluded'""",
         (sha,),
     ):
         if (
@@ -199,12 +199,24 @@ def match_asset(v, sha):
                 counted=official,
             )
         elif policy.get("adapter") in ("ecnu", "sste") or (
-            policy.get("book_index") and c["kind"] in ("student", "teacher", "exercise", "atlas")
+            (policy.get("book_index") or policy.get("adapter") in ("school_library", "community"))
+            and c["kind"] in ("student", "teacher", "exercise", "atlas")
         ):
             if policy.get("book_index"):
                 data["title_raw"] = re.sub(r"\s*电子版教材免费下载\s*$", "", title).strip()
             data["publisher"] = policy["agency"]
             detail = parse(c["detail"])
+            if policy["adapter"] in ("school_library", "press_links", "community", "grouped_books"):
+                data["publisher"] = detail.get("book_publisher")
+                data["stage"] = "普通高中" if detail.get("stage") == "高中" else detail.get("stage")
+                if detail.get("system"):
+                    data["system"] = detail["system"]
+            if policy["adapter"] == "community":
+                data["subject"] = detail.get("subject")
+                data["series"] = detail.get("series_label")
+                data["volume"] = detail.get("volume")
+                if detail.get("system") in ("五四", "五四制"):
+                    data["system"] = "五四"
             if policy["adapter"] == "teaching_sets":
                 group = detail.get("group", "")
                 data["stage"] = next((x for x in ("小学", "初中", "高中") if x in group), None)
@@ -213,7 +225,8 @@ def match_asset(v, sha):
                 # 下载标题中的“七下”和“三下”不能当作印次或版本年份。
                 if m := re.search(r"([一二三四五六七八九])([上下])(?:册|正文|$)", title):
                     data.update(grade=m[1] + "年级", volume=m[2] + "册")
-                if "英语" in title:
+                # 多社合集的英语栏目含合作版本。独立公告已核过发布者与原书标题。
+                if "英语" in title and not policy.get("standalone"):
                     data["publisher"] = None
             if policy["adapter"] == "sste":
                 data["series"] = detail.get("version_label")
@@ -249,6 +262,31 @@ def match_asset(v, sha):
                 good = good and bool(re.search("练习|一课一练|实验册|图册", text))
             confirmed = good
             basis = ["出版社下载栏目 " + str(detail.get("section", "")), "封面、版权页、目录及封底抽检"]
+            if policy["adapter"] == "community":
+                basis[0] = (
+                    "社区整理 · "
+                    + detail["repository"]
+                    + " · "
+                    + detail["commit"][:12]
+                    + " · "
+                    + detail["git_path"]
+                )
+                basis.append("第三方标记只作线索。书内声明与地方选用另核")
+                good = confirmed = False
+            if policy["adapter"] == "school_library":
+                basis[0] = "文轩优教公开目录与普通下载按钮，仅本人所在学校教学。平台所标出版单位 " + str(
+                    data["publisher"] or "待核"
+                )
+                # 电子文件可能与书目名称相同而课程类别、版本和分册不同，需逐册检查。
+                confirmed = good = False
+            if policy["adapter"] == "press_links":
+                basis[0] = (
+                    "教材局历史通告转载表 "
+                    + detail.get("locator", "")
+                    + "  · "
+                    + detail.get("book_publisher", "")
+                )
+                confirmed = good = False
             if policy["adapter"] == "teaching_sets":
                 basis.append("所属栏目 " + detail.get("group", ""))
                 if "新" in detail.get("group", "") or "旧" in detail.get("group", ""):
@@ -266,7 +304,14 @@ def match_asset(v, sha):
                 basis.append("网站标记 " + str(detail.get("version_label", "未标")))
                 if policy.get("adapter") == "sste" and any(w in title for w in ("必修", "选修")):
                     confirmed = bool(confirmed and norm(title) in text)
-            tid = listed_publication(v, c, data, term="unknown", basis=" | ".join(basis))
+            tid = listed_publication(
+                v,
+                c,
+                data,
+                term="unknown",
+                basis=" | ".join(basis),
+                scope="community_listing" if policy["adapter"] == "community" else "publisher_listing",
+            )
         if tid:
             link(
                 v,
@@ -285,7 +330,7 @@ def match_asset(v, sha):
                     (c["id"], sha, tid),
                 )
             ):
-                v.issue(
+                current_issue = v.issue(
                     "identity",
                     "资料身份或版本依据待核",
                     candidate=c["id"],
@@ -301,19 +346,48 @@ def match_asset(v, sha):
                     source=c["source_id"],
                     suggestion="核对版权页与目录后确认或拒绝",
                 )
+                if policy.get("adapter") in ("school_library", "community"):
+                    v.sql(
+                        """UPDATE review SET state='superseded',updated=?
+                         WHERE category='identity' AND reason='资料身份或版本依据待核'
+                         AND state='open' AND target_id=? AND candidate_id=? AND hash=? AND id!=?
+                         AND created<(SELECT created FROM review WHERE id=?)""",
+                        (now(), tid, c["id"], sha, current_issue, current_issue),
+                    )
         if c["role"] == "excerpt":
             continue
         for isbn in ev.get("isbn", []):
             matches = v.all(
-                """SELECT t.id target_id,t.kind target_kind,e.* FROM target t JOIN edition e ON e.id=t.edition_id WHERE e.isbn=?""",
+                """SELECT t.id target_id,t.kind target_kind,t.scope target_scope,e.* FROM target t JOIN edition e ON e.id=t.edition_id WHERE e.isbn=?""",
                 (isbn,),
             )
             for target in matches:
-                if tid == target["target_id"] or (c["kind"] not in {"other", target["target_kind"]}):
+                if (
+                    tid == target["target_id"]
+                    or target["target_scope"] == "community_listing"
+                    or (c["kind"] not in {"other", target["target_kind"]})
+                ):
                     continue
-                unique = len(matches) == 1 and len(ev["isbn"]) == 1
+                # 同一文件在另一平台生成的未核临时书目是来源关系，不能反过来
+                # 冲击此前已由其他来源确认的版本。正式当季目录照常核对。
+                if target["target_scope"] == "publisher_listing" and v.scalar(
+                    """SELECT 1 FROM asset_link origin JOIN candidate src ON src.id=origin.candidate_id
+                        JOIN asset_link decided ON origin.hash=decided.hash
+                        WHERE origin.target_id=? AND origin.hash=? AND src.access='school_only'
+                        AND origin.manual=0 AND origin.match='candidate'
+                        AND decided.candidate_id=? AND decided.manual=1 AND decided.match='confirmed'
+                        AND NOT EXISTS(SELECT 1 FROM target_evidence te
+                           WHERE te.target_id=origin.target_id AND te.counted=1)""",
+                    (target["target_id"], sha, c["id"]),
+                ):
+                    continue
+                unique = (
+                    sum(t["target_scope"] != "community_listing" for t in matches) == 1
+                    and len(ev["isbn"]) == 1
+                )
                 good = (
                     unique
+                    and policy.get("adapter") != "community"
                     and _has_identity(target, ev)
                     and not ev["blocking"]
                     and not ev.get("ocr_error")
