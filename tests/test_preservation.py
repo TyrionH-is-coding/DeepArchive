@@ -22,9 +22,22 @@ from deeparchive import (
     survey,
     verify,
 )
-from deeparchive.acceptance import acceptance
+from deeparchive.acceptance import acceptance, verified_delivery
 from deeparchive.demo import TERM, add_doc, fake_catalog, fake_isbn, fake_source, fixture, pdf
 from deeparchive.storage import ConfigurationError, Pause, Vault, digest, dump, now
+
+
+@pytest.mark.parametrize("private", [False, True])
+def test_delivery_requires_explicit_visibility_and_matching_commits(private):
+    head = "a" * 40
+    record = dict(local=head, remote=head, repository="example/project", private=private, at=now())
+    assert verified_delivery(head, record)
+    for field in record:
+        assert not verified_delivery(head, {k: v for k, v in record.items() if k != field})
+    assert not verified_delivery("b" * 40, record)
+    assert not verified_delivery(head, record | {"remote": "c" * 40})
+    assert not verified_delivery(head, record | {"private": "false"})
+    assert not verified_delivery(None, {})
 
 
 def test_A04_imprint_overlay_and_incomplete_revision_do_not_match_earlier_edition(v):

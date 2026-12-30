@@ -4,15 +4,28 @@
 
 > **GitHub 只保存程序。** 克隆仓库无法恢复教材。每次收集后的索引备份也不含正文。请在独立物理盘上做完整备份并校验。只有一份副本时，硬盘损坏可能丢失全部原件。
 
-## 开始使用
+## 首次试用
 
-安装 [Git](https://git-scm.com/downloads/win) 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)，重新打开 PowerShell。在独立检出的项目根目录运行
+在 Windows 上安装 [Git](https://git-scm.com/downloads/win) 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)，重新打开 PowerShell，在希望存放项目的目录运行
+
+```powershell
+git clone https://github.com/TyrionH-is-coding/DeepArchive.git
+Set-Location -LiteralPath .\DeepArchive
+uv sync --locked --python 3.12
+uv run --locked deeparchive demo --offline
+```
+
+第一次安装依赖需要联网。演示在独立临时目录生成虚构资料，打开本地进度页，方便先试用检索和阅读。演示不会采集教材或改动个人资料库。
+
+## 建立自己的资料库
+
+准备开始实际采集时，在同一个项目目录中运行
 
 ```powershell
 .\scripts\Run.ps1
 ```
 
-首次启动按 `uv.lock` 准备 Python 3.12、检查环境并初始化。需要联网取得依赖。程序读取收件箱，尝试国家、各地、出版社与平台入口，打开本机进度页。再次运行会读取同一个库和未完成任务。无需管理员、GPU、Docker、外部模型或账号。只想先体验时运行 `uv run --locked deeparchive demo`，这会在独立临时目录生成虚构资料。
+首次启动会检查环境并初始化。程序读取收件箱，尝试国家、各地、出版社与平台入口，打开本机进度页。再次运行会读取同一个库和未完成任务。无需管理员、GPU、Docker、外部模型或账号。
 
 - 首次默认位置为 `%LOCALAPPDATA%\DeepArchive\vault`。要用自己选定的本地目录，首次可运行 `.\scripts\Run.ps1 -DataRoot 'D:\DeepArchiveData'`。盘符仅为示例。已有资料库时先用 `doctor` 确认位置，切勿把新建空目录当成迁移。
 - `-NoOpen` 关闭自动打开，`-Offline` 禁止采集网络请求。已安装后可直接使用 `.venv`。默认一直工作到本周期无到期可执行任务。可临时指定 `-MaxFiles 20` 或 `-MaxMiB 750`。

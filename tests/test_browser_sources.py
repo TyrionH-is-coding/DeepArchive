@@ -204,11 +204,11 @@ def test_ofd_is_not_unpacked_as_a_bundle(tmp_path):
 def test_browser_rendered_delayed_turn_and_smart_filters(v, monkeypatch):
     from playwright.sync_api import sync_playwright
 
-    exists = any(
+    use_chromium = os.environ.get("DEEPARCHIVE_TEST_BROWSER") == "chromium"
+    if not use_chromium and not any(
         (Path(os.environ.get(k, ".")) / "Microsoft/Edge/Application/msedge.exe").exists()
         for k in ("ProgramFiles", "ProgramFiles(x86)")
-    )
-    if not exists:
+    ):
         pytest.skip("此主机没有 Edge")
     html = """<!doctype html><title>模拟教材</title>
      <ul class="body_type"><li class="active">义务教育（六三学制）</li></ul>
@@ -223,7 +223,9 @@ def test_browser_rendered_delayed_turn_and_smart_filters(v, monkeypatch):
      }</script>"""
     with sync_playwright() as driver:
         browser = driver.chromium.launch(
-            channel="msedge", headless=True, args=["--disable-background-networking"]
+            channel=None if use_chromium else "msedge",
+            headless=True,
+            args=["--disable-background-networking"],
         )
         try:
             p = browser.new_page(offline=True)

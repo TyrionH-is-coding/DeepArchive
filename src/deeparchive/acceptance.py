@@ -60,6 +60,18 @@ def read_state(v, name):
         return {}
 
 
+def verified_delivery(head, delivery):
+    """公开和私有仓库均可交付，缺失可见性记录时不能推断仓库已公开。"""
+    return bool(
+        head
+        and isinstance(delivery, dict)
+        and delivery.get("local") == head == delivery.get("remote")
+        and isinstance(delivery.get("private"), bool)
+        and delivery.get("repository")
+        and delivery.get("at")
+    )
+
+
 def representatives(v, lib):
     items = []
     for kind in ("student", "teacher", "standard"):
@@ -359,14 +371,13 @@ def acceptance(v, lib=None, stats=None):
     dirty = bool(git(ROOT, "status", "--porcelain", ok=False)) if head else True
     checked = bool(valid and receipt.get("git_check"))
     clean = checked and head and not dirty
-    remote = bool(
-        clean and delivery.get("local") == head == delivery.get("remote") and delivery.get("private")
-    )
+    remote = bool(clean and verified_delivery(head, delivery))
     add(
         "git",
         "passed" if remote else "partial" if checked or head else "not_run",
         {
             "head": head,
+            "repository": delivery.get("repository") if remote else None,
             "private": delivery.get("private") if remote else None,
             "checked_at": delivery.get("at") if remote else None,
         },
@@ -377,7 +388,7 @@ def acceptance(v, lib=None, stats=None):
             "pushed": remote,
             "remote_verified": remote,
         },
-        [] if remote else ["尚未取得当前提交的私有远端核对记录"],
+        [] if remote else ["尚未通过本地检查或缺少与当前提交一致的远端核对记录"],
         "检查拟推送历史与远端分支提交 ID",
     )
     return {
